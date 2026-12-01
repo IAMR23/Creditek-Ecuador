@@ -497,11 +497,13 @@ const resumirAuditoriaApi = (auditoria) => ({
     aplica: Boolean(auditoria.tv?.aplica),
     registros: auditoria.tv?.registros || 0,
     inconsistencias: auditoria.tv?.inconsistencias || 0,
+    auditoriaId: auditoria.tv?.resultado?.auditoriaId || null,
   },
   celular: {
     aplica: Boolean(auditoria.celular?.aplica),
     registros: auditoria.celular?.registros || 0,
     inconsistencias: auditoria.celular?.inconsistencias || 0,
+    auditoriaId: auditoria.celular?.resultado?.auditoriaId || null,
   },
   errores: auditoria.errores || [],
 });
@@ -557,6 +559,22 @@ exports.importarVentasApi = async (req, res) => {
     const registrosAgregados = resultado.persistencia.registrosAgregados || 0;
     const status = registrosAgregados > 0 ? 201 : 200;
     const nombreTipo = esCelular ? "celulares" : "televisiones";
+    const auditoria = resumirAuditoriaApi(resultado.auditoriaAutomatica);
+    const importacion = {
+      estado: registrosAgregados > 0 ? "COMPLETADA" : "SIN_CAMBIOS",
+      persistida: true,
+      fechaReporte: resultado.fechaReporte,
+      cargaId: resultado.persistencia.carga.id,
+      cargaNueva: resultado.persistencia.esCargaNueva,
+      archivosRecibidos,
+      archivosAgregados: resultado.persistencia.archivosAgregados || 0,
+      archivosOmitidos: resultado.persistencia.archivosOmitidos || 0,
+      registrosProcesados,
+      registrosAgregados,
+      registrosOmitidos: resultado.persistencia.registrosOmitidos || 0,
+      conciliacionEntradasId: resultado.conciliacionEntradas?.id || null,
+      normalizacionModelos: resultado.normalizacionModelos,
+    };
 
     console.info(`[REPORTES_CAJA_API] Importacion de ${nombreTipo} completada`, {
       requestId: req.reportesCajaRequestId,
@@ -571,12 +589,17 @@ exports.importarVentasApi = async (req, res) => {
     return res.status(status).json({
       ok: true,
       message:
-        registrosAgregados > 0
+        auditoria.estado === "ERROR"
+          ? `Los PDFs de ${nombreTipo} se guardaron, pero la auditoria automatica fallo`
+          : registrosAgregados > 0
           ? `Los PDFs de ${nombreTipo} se importaron correctamente`
           : `Los PDFs de ${nombreTipo} ya habian sido importados`,
       requestId: req.reportesCajaRequestId,
       tipo,
       resultado: {
+        importacion,
+        auditoria,
+        // Se conservan estos campos para clientes que consumen el contrato previo.
         fechaReporte: resultado.fechaReporte,
         cargaId: resultado.persistencia.carga.id,
         cargaNueva: resultado.persistencia.esCargaNueva,
@@ -588,7 +611,6 @@ exports.importarVentasApi = async (req, res) => {
         registrosOmitidos: resultado.persistencia.registrosOmitidos || 0,
         conciliacionEntradasId: resultado.conciliacionEntradas?.id || null,
         normalizacionModelos: resultado.normalizacionModelos,
-        auditoria: resumirAuditoriaApi(resultado.auditoriaAutomatica),
       },
     });
   } catch (error) {

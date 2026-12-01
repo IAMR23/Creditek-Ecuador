@@ -70,6 +70,30 @@ Ejemplo de respuesta:
   "requestId": "2db5e94a-7d63-4eb7-a284-94afd27ef1d3",
   "tipo": "CELULAR",
   "resultado": {
+    "importacion": {
+      "estado": "COMPLETADA",
+      "persistida": true,
+      "fechaReporte": "2026-10-14",
+      "cargaId": 44,
+      "cargaNueva": true,
+      "archivosRecibidos": 2,
+      "archivosAgregados": 2,
+      "archivosOmitidos": 0,
+      "registrosProcesados": 18,
+      "registrosAgregados": 18,
+      "registrosOmitidos": 0,
+      "conciliacionEntradasId": 55,
+      "normalizacionModelos": {
+        "estado": "COMPLETADA"
+      }
+    },
+    "auditoria": {
+      "estado": "COMPLETADA",
+      "inconsistencias": 0,
+      "tv": { "aplica": false, "registros": 0, "inconsistencias": 0, "auditoriaId": null },
+      "celular": { "aplica": true, "registros": 18, "inconsistencias": 0, "auditoriaId": 91 },
+      "errores": []
+    },
     "fechaReporte": "2026-10-14",
     "cargaId": 44,
     "cargaNueva": true,
@@ -79,17 +103,16 @@ Ejemplo de respuesta:
     "registrosProcesados": 18,
     "registrosAgregados": 18,
     "registrosOmitidos": 0,
-    "conciliacionEntradasId": 55,
-    "auditoria": {
-      "estado": "COMPLETADA",
-      "inconsistencias": 0,
-      "tv": { "aplica": false, "registros": 0, "inconsistencias": 0 },
-      "celular": { "aplica": true, "registros": 18, "inconsistencias": 0 },
-      "errores": []
-    }
+    "conciliacionEntradasId": 55
   }
 }
 ```
+
+`resultado.importacion` y `resultado.auditoria` tienen estados independientes.
+Si la persistencia termina y la auditoria falla, la respuesta conserva `ok: true`,
+informa `importacion.estado: "COMPLETADA"`, `importacion.persistida: true` y
+`auditoria.estado: "ERROR"` con el detalle en `auditoria.errores`. Un reenvio
+sin registros nuevos informa `importacion.estado: "SIN_CAMBIOS"`.
 
 ## Respuestas de error
 

@@ -85,6 +85,10 @@ const GhlDifusionMensaje = require('./GhlDifusionMensaje');
 const GhlDifusionCategoria = require('./GhlDifusionCategoria');
 const GhlDifusionEjecucion = require('./GhlDifusionEjecucion');
 const GhlDifusionEjecucionDetalle = require('./GhlDifusionEjecucionDetalle');
+const GhlClientesPisoConfiguracion = require('./GhlClientesPisoConfiguracion');
+const GhlClientesPisoLote = require('./GhlClientesPisoLote');
+const GhlClientesPisoDetalle = require('./GhlClientesPisoDetalle');
+const GhlClientesPisoMensaje = require('./GhlClientesPisoMensaje');
 const ComisionConfiguracion = require('./ComisionConfiguracion');
 const SancionConfiguracion = require('./SancionConfiguracion');
 const PagoComisionMultaAjuste = require('./PagoComisionMultaAjuste');
@@ -895,6 +899,8 @@ RolPago.hasMany(SancionConfiguracion, { foreignKey: "rolPagoId", as: "sancionesC
 SancionConfiguracion.belongsTo(RolPago, { foreignKey: "rolPagoId", as: "rolPago" });
 RolPago.hasMany(ComisionConfiguracion, { foreignKey: "rolPagoId", as: "comisionesConfiguracion" });
 ComisionConfiguracion.belongsTo(RolPago, { foreignKey: "rolPagoId", as: "rolPago" });
+Usuario.hasMany(ComisionConfiguracion, { foreignKey: "usuarioId", as: "comisionesConfiguracionParticulares" });
+ComisionConfiguracion.belongsTo(Usuario, { foreignKey: "usuarioId", as: "usuario" });
 RolPago.hasOne(MetaMinimaMultaConfiguracion, {
   foreignKey: "rolPagoId",
   as: "metaMinimaMultaConfiguracion",
@@ -1478,3 +1484,9 @@ GhlDifusionMensaje.belongsTo(GhlDifusionCategoria, { foreignKey: "categoriaId", 
 GhlDifusionEjecucion.hasMany(GhlDifusionEjecucionDetalle, { foreignKey: "ejecucionId", as: "detalles" });
 GhlDifusionEjecucionDetalle.belongsTo(GhlDifusionEjecucion, { foreignKey: "ejecucionId", as: "ejecucion" });
 GhlDifusionEjecucion.belongsTo(Usuario, { foreignKey: "creadoPorId", as: "creadoPor" });
+GhlClientesPisoConfiguracion.belongsTo(Usuario, { foreignKey: "actualizadoPorId", as: "actualizadoPor" });
+GhlClientesPisoMensaje.belongsTo(Usuario, { foreignKey: "creadoPorId", as: "creadoPor" });
+GhlClientesPisoMensaje.belongsTo(Usuario, { foreignKey: "actualizadoPorId", as: "actualizadoPor" });
+GhlClientesPisoLote.hasMany(GhlClientesPisoDetalle, { foreignKey: "loteId", as: "detalles" });
+GhlClientesPisoDetalle.belongsTo(GhlClientesPisoLote, { foreignKey: "loteId", as: "lote" });
+GhlClientesPisoLote.belongsTo(GhlDifusionEjecucion, { foreignKey: "ejecucionId", as: "ejecucion" });

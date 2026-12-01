@@ -16,6 +16,13 @@ const ComisionConfiguracion = sequelize.define(
       onUpdate: "CASCADE",
       onDelete: "SET NULL",
     },
+    usuarioId: {
+      type: DataTypes.INTEGER,
+      allowNull: true,
+      references: { model: "usuarios", key: "id" },
+      onUpdate: "CASCADE",
+      onDelete: "RESTRICT",
+    },
     grupo: {
       type: DataTypes.STRING,
       allowNull: false,
@@ -72,17 +79,16 @@ const ComisionConfiguracion = sequelize.define(
     timestamps: true,
     indexes: [
       {
-        name: "comisiones_config_unique",
-        unique: true,
-        fields: ["grupo", "periodo", "subgrupo", "unidadesVendidas", "orden"],
-      },
-      {
         name: "comisiones_config_activo_idx",
         fields: ["activo"],
       },
       {
         name: "comisiones_config_grupo_periodo_idx",
         fields: ["grupo", "periodo"],
+      },
+      {
+        name: "comisiones_config_usuario_idx",
+        fields: ["usuarioId", "rolPagoId", "periodo", "activo"],
       },
     ],
   },

@@ -995,7 +995,7 @@ const parseUnitsRule = (value) => {
 
 const buildWeeklyRulesByGroup = (configs) => {
   const grouped = configs
-    .filter((config) => config.periodo === "COMISION_SEMANAL")
+    .filter((config) => config.periodo === "COMISION_SEMANAL" && !config.usuarioId)
     .reduce((acc, config) => {
       const baseKey = config.rolPagoId ? `ROL:${config.rolPagoId}` : normalizeText(config.grupo);
       const subgrupo = normalizeText(config.subgrupo);
@@ -1037,6 +1037,50 @@ const buildWeeklyRulesByGroup = (configs) => {
   return grouped;
 };
 
+const buildPersonalWeeklyRules = (configs) => {
+  const tables = new Map();
+  configs
+    .filter((config) => config.periodo === "COMISION_SEMANAL" && config.usuarioId)
+    .forEach((config) => {
+      const key = [Number(config.usuarioId), Number(config.rolPagoId)].join(":");
+      if (!tables.has(key)) {
+        tables.set(key, {
+          usuarioId: Number(config.usuarioId),
+          rolPagoId: Number(config.rolPagoId),
+          rules: [],
+        });
+      }
+      const range = parseUnitsRule(config.unidadesVendidas);
+      if (range) {
+        tables.get(key).rules.push({
+          range,
+          comisionPorEquipo:
+            config.comisionPorEquipo === null ? null : toNumber(config.comisionPorEquipo),
+          porcentaje: config.porcentaje === null ? null : toNumber(config.porcentaje),
+        });
+      }
+    });
+
+  return [...tables.values()].reduce((byUser, table) => {
+    if (!byUser[table.usuarioId]) byUser[table.usuarioId] = [];
+    table.rules.sort((a, b) => a.range.min - b.range.min);
+    byUser[table.usuarioId].push(table);
+    return byUser;
+  }, {});
+};
+
+const resolveWeeklyCommissionRules = ({
+  usuarioId,
+  rolPagoId,
+  generalRules,
+  personalRulesByUser,
+}) => {
+  const particular = (personalRulesByUser?.[Number(usuarioId)] || []).find(
+    (table) => Number(table.rolPagoId) === Number(rolPagoId),
+  );
+  return particular ? particular.rules : generalRules;
+};
+
 const getMonthlyPeriodCandidates = (weeksCount) => [
   `BONO_MENSUAL_${weeksCount}_SEMANAS`,
   "BONO_MENSUAL",
@@ -1046,7 +1090,7 @@ const buildMonthlyRulesByGroup = (configs, weeksCount) => {
   const periodCandidates = getMonthlyPeriodCandidates(weeksCount);
   const grouped = {};
 
-  configs.forEach((config) => {
+  configs.filter((config) => !config.usuarioId).forEach((config) => {
     // El bono mensual se calcula por promedio individual y no cambia por
     // el numero de vendedores del equipo. En la matriz historica aparece
     // dentro del bloque "2 vendedores", pero aplica al grupo completo.
@@ -2002,6 +2046,7 @@ const finalizarVendedor = (
   sanctionsByRole,
   penaltyAdjustments,
   personalNuevoBonoIds = new Set(),
+  personalWeeklyRulesByUser = {},
 ) => {
   const rolComisionId = vendedor.rolPagoComisionId || vendedor.rolPagoId;
   const rolKey = rolComisionId ? `ROL:${rolComisionId}` : null;
@@ -2051,12 +2096,18 @@ const finalizarVendedor = (
     const grupoSubgrupoSemanalKey = grupoKey && subgrupoSemanal
       ? `${grupoKey}|SUB:${subgrupoSemanal}`
       : null;
-    const weeklyRules =
+    const generalWeeklyRules =
       (rolSubgrupoSemanalKey && weeklyRulesByGroup[rolSubgrupoSemanalKey]) ||
       (grupoSubgrupoSemanalKey && weeklyRulesByGroup[grupoSubgrupoSemanalKey]) ||
       (rolKey && weeklyRulesByGroup[rolKey]) ||
       (grupoKey && weeklyRulesByGroup[grupoKey]) ||
       [];
+    const weeklyRules = resolveWeeklyCommissionRules({
+      usuarioId: vendedor.usuarioId,
+      rolPagoId: rolComisionId,
+      generalRules: generalWeeklyRules,
+      personalRulesByUser: personalWeeklyRulesByUser,
+    });
     const commission = calculateCommission({
       rules: weeklyRules,
       venden: values.venden,
@@ -2300,6 +2351,7 @@ const construirReportePagosComisiones = async ({
   ]);
 
   const weeklyRulesByGroup = buildWeeklyRulesByGroup(configs);
+  const personalWeeklyRulesByUser = buildPersonalWeeklyRules(configs);
   const cantidadSemanasConfigurada = configuracionMes.cantidadSemanasConfigurada;
   const monthlyRulesByGroup = buildMonthlyRulesByGroup(
     configs,
@@ -2619,6 +2671,7 @@ const construirReportePagosComisiones = async ({
         sanctionsByRole,
         penaltyAdjustments,
         personalNuevoBonoIds,
+        personalWeeklyRulesByUser,
       );
       if (vendedor.semanasPersonalesVendedor) {
         vendedor.ventasPersonalesVendedor = buildPersonalSellerView({
@@ -3710,6 +3763,8 @@ module.exports = {
   getLogisticsProfile,
   buildLogisticsCommissionRows,
   buildWeeklyRulesByGroup,
+  buildPersonalWeeklyRules,
+  resolveWeeklyCommissionRules,
   buildMonthlyRulesByGroup,
   calculateCommission,
   calculateSalesPenalty,

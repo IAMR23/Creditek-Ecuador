@@ -430,7 +430,12 @@ describe("reportesCajaVentasController", () => {
       estado: "COMPLETADA",
       inconsistencias: 0,
       tv: { aplica: false, registros: 0, inconsistencias: 0 },
-      celular: { aplica: true, registros: 1, inconsistencias: 0 },
+      celular: {
+        aplica: true,
+        registros: 1,
+        inconsistencias: 0,
+        resultado: { auditoriaId: 91 },
+      },
       errores: [],
     });
     const res = crearRes();
@@ -471,6 +476,15 @@ describe("reportesCajaVentasController", () => {
           registrosProcesados: 1,
           registrosAgregados: 1,
           conciliacionEntradasId: 55,
+          importacion: expect.objectContaining({
+            estado: "COMPLETADA",
+            persistida: true,
+            cargaId: 44,
+          }),
+          auditoria: expect.objectContaining({
+            estado: "COMPLETADA",
+            celular: expect.objectContaining({ auditoriaId: 91 }),
+          }),
         }),
       }),
     );
@@ -479,6 +493,75 @@ describe("reportesCajaVentasController", () => {
       force: true,
     });
     infoLog.mockRestore();
+  });
+
+  test("la API distingue una importacion guardada de una auditoria fallida", async () => {
+    jest.spyOn(console, "info").mockImplementation(() => {});
+    jest.spyOn(console, "error").mockImplementation(() => {});
+    const datos = {
+      registrosCaja: [],
+      ventasTv: [{ FECHA: "10/15/26 09:00 AM", CONTRATO: "TV-15" }],
+      ventasCelular: [],
+    };
+    fs.existsSync.mockReturnValue(true);
+    fsp.readFile.mockResolvedValue(JSON.stringify(datos));
+    spawn.mockReturnValue(
+      crearProcesoPython({ registrosCaja: 0, ventasTv: 1, ventasCelular: 0 }),
+    );
+    obtenerFechaReporte.mockReturnValue("2026-10-15");
+    guardarCargaControlFinanciero.mockResolvedValue({
+      carga: { id: 45 },
+      esCargaNueva: true,
+      archivosAgregados: 1,
+      archivosOmitidos: 0,
+      registrosAgregados: 1,
+      registrosOmitidos: 0,
+    });
+    conciliarCarga.mockResolvedValue(null);
+    auditarVentasDesdeDirectorios.mockRejectedValue(
+      new Error("Fallo del procesador TV"),
+    );
+    const res = crearRes();
+
+    await controller.importarVentasApi(
+      {
+        files: { ventasTv: [{ originalname: "television.pdf" }] },
+        body: {},
+        reportesCajaApiTipo: "TV",
+        reportesCajaRequestId: "request-tv-45",
+        reportesCajaVentasTempRoot: "C:/temp/api-tv",
+        reportesCajaDir: "C:/temp/api-tv/caja",
+        ventasTvDir: "C:/temp/api-tv/tv",
+        ventasCelularDir: "C:/temp/api-tv/celular",
+      },
+      res,
+    );
+
+    expect(res.status).toHaveBeenCalledWith(201);
+    expect(res.json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ok: true,
+        message: expect.stringContaining("se guardaron"),
+        tipo: "TV",
+        resultado: expect.objectContaining({
+          importacion: expect.objectContaining({
+            estado: "COMPLETADA",
+            persistida: true,
+            cargaId: 45,
+          }),
+          auditoria: expect.objectContaining({
+            estado: "ERROR",
+            errores: [
+              expect.objectContaining({
+                tipo: "GENERAL",
+                message: "Fallo del procesador TV",
+              }),
+            ],
+          }),
+        }),
+      }),
+    );
+    expect(res.download).not.toHaveBeenCalled();
   });
 
   test("la API responde 400 cuando no recibe PDFs", async () => {

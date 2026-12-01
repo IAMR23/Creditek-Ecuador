@@ -172,6 +172,7 @@ async function createExecution(input, userId, dependencies = {}) {
   const scheduledAt = normalizeScheduledAt(input?.scheduledAt, currentTime);
   const messages = normalizeMessages(input);
   const images = normalizeMessageImages(input, messages.length);
+  const tagName = String(dependencies.tagName || "regestion").trim() || "regestion";
   const imageNames = Array.from({ length: messages.length }, (_, index) =>
     String(input?.imageNames?.[index] || "").trim().slice(0, 255) || null);
   normalizeInstanceIndexes(input?.instanceIndexes);
@@ -188,7 +189,7 @@ async function createExecution(input, userId, dependencies = {}) {
       imagenes: images,
       instanceIndexes: preview.distribution.map((group) => group.instanceIndex),
       ...rate,
-      tagName: "regestion",
+      tagName,
       total: preview.totalEligible,
       excluded: preview.excluded,
       creadoPorId: userId,
@@ -304,6 +305,25 @@ async function processBatch(executionId, now = new Date(), dependencies = {}) {
   const providerId = hub ? toId(hub.provider?._id || hub.provider?.id) : "";
 
   for (const detail of claimed.details) {
+    if (claimed.execution.tagName === "clientes piso") {
+      let validation;
+      try {
+        validation = await require("./ghlClientesPisoService")
+          .revalidateBeforeSend(claimed.execution.id, detail.contactId, dependencies);
+      } catch (error) {
+        validation = { allowed: false, reason: `No se pudo revalidar CONTRATO_APROBADO: ${error.message}` };
+      }
+      if (!validation.allowed) {
+        await detailModel.update({
+          estado: "failed",
+          sendError: validation.reason,
+          tagStatus: "skipped",
+          tagError: "No se envió por exclusión histórica",
+          processedAt: new Date(),
+        }, { where: { id: detail.id, estado: "processing" } });
+        continue;
+      }
+    }
     let sendResult = { estado: "failed", sendError: hubError?.message || "Message Hub no disponible" };
     let tagResult = {
       tagStatus: "skipped",

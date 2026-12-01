@@ -32,6 +32,7 @@ jest.mock("../../services/auditoriaVentasCajaService", () => ({
 
 const ConciliacionModeloTv = require("../../models/ConciliacionModeloTv");
 const ConciliacionModeloCelular = require("../../models/ConciliacionModeloCelular");
+const CostoHistorico = require("../../models/CostoHistorico");
 const DetalleVenta = require("../../models/DetalleVenta");
 const Task = require("../../models/Task");
 const Usuario = require("../../models/Usuario");
@@ -54,6 +55,65 @@ const {
   auditarVentasContadoContraCaja,
 } = require("../../services/auditoriaVentasCajaService");
 const controller = require("./auditoriaVentasController");
+
+describe("precio de carga historico en ventas auditoria", () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  test("usa el precio historico vigente sin modificar la venta almacenada", async () => {
+    const detalleAnterior = {
+      modeloId: 71,
+      formaPagoId: 1,
+      formaPago: { id: 1, nombre: "CREDITO" },
+      precioVenta: "100.00",
+      precioVendedor: "105.00",
+    };
+    const detallePosterior = {
+      modeloId: 71,
+      formaPagoId: 1,
+      formaPago: { id: 1, nombre: "CREDITO" },
+      precioVenta: "110.00",
+      precioVendedor: "115.00",
+    };
+    const ventas = [
+      { fecha: "2026-07-15", detalleVenta: [detalleAnterior] },
+      { fecha: "2026-08-10", detalleVenta: [detallePosterior] },
+    ];
+
+    jest.spyOn(CostoHistorico, "findAll").mockResolvedValue([
+      {
+        id: 2,
+        modeloId: 71,
+        fechaCompra: "2026-08-01",
+        precioCarga: "140.00",
+      },
+      {
+        id: 1,
+        modeloId: 71,
+        fechaCompra: "2026-01-01",
+        precioCarga: "120.00",
+      },
+    ]);
+
+    await controller.aplicarPreciosHistoricosAuditoria(ventas);
+
+    expect(detalleAnterior.precioCargaAuditoria).toBe(120);
+    expect(detallePosterior.precioCargaAuditoria).toBe(140);
+    expect(detalleAnterior.precioVenta).toBe("100.00");
+    expect(detallePosterior.precioVenta).toBe("110.00");
+  });
+
+  test("formatea el precio historico como Precio Carga y conserva el respaldo anterior", () => {
+    const venta = crearVentaTv({ ventaId: 3802, detalleId: 3678 });
+    venta.detalleVenta[0].precioCargaAuditoria = 135;
+
+    expect(controller.formatearReporte([venta])[0].precioVenta).toBe(135);
+
+    delete venta.detalleVenta[0].precioCargaAuditoria;
+    expect(controller.formatearReporte([venta])[0].precioVenta).toBe(100);
+  });
+});
 
 describe("obtenerControlCajaVentasContado", () => {
   afterEach(() => {

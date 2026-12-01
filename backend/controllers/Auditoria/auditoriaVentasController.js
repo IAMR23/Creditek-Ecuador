@@ -123,7 +123,7 @@ exports.obtenerReporteAuditoria = async ({
     ],
   };
 
-  return await Venta.findAll({
+  const ventas = await Venta.findAll({
     where: whereVenta,
     attributes: [
       "id",
@@ -210,6 +210,70 @@ exports.obtenerReporteAuditoria = async ({
       },
     ],
   });
+
+  await exports.aplicarPreciosHistoricosAuditoria(ventas);
+  return ventas;
+};
+
+exports.aplicarPreciosHistoricosAuditoria = async (ventas = []) => {
+  const detalles = ventas.flatMap((venta) =>
+    (venta.detalleVenta || []).map((detalle) => ({ venta, detalle })),
+  );
+  const modeloIds = [
+    ...new Set(
+      detalles
+        .map(({ detalle }) => Number(detalle.modeloId))
+        .filter(Number.isInteger),
+    ),
+  ];
+
+  if (!modeloIds.length) return ventas;
+
+  const costosHistoricos = await CostoHistorico.findAll({
+    where: { modeloId: { [Op.in]: modeloIds } },
+    attributes: [
+      "id",
+      "modeloId",
+      "fechaCompra",
+      "precioCarga",
+      "precioContado",
+      "precioTarjetaCredito",
+    ],
+    order: [
+      ["modeloId", "ASC"],
+      ["fechaCompra", "DESC"],
+      ["id", "DESC"],
+    ],
+  });
+
+  const historicosPorModelo = new Map();
+  costosHistoricos.forEach((historico) => {
+    const modeloId = Number(historico.modeloId);
+    const historicos = historicosPorModelo.get(modeloId) || [];
+    historicos.push(historico);
+    historicosPorModelo.set(modeloId, historicos);
+  });
+
+  detalles.forEach(({ venta, detalle }) => {
+    const historico = seleccionarCostoHistorico(
+      historicosPorModelo.get(Number(detalle.modeloId)) || [],
+      venta.fecha,
+    );
+    if (!historico) return;
+
+    const { precio } = seleccionarPrecioCostoHistorico(
+      historico,
+      detalle.formaPago || { formaPagoId: detalle.formaPagoId },
+    );
+    if (!Number.isFinite(precio)) return;
+
+    if (typeof detalle.setDataValue === "function") {
+      detalle.setDataValue("precioCargaAuditoria", precio);
+    }
+    detalle.precioCargaAuditoria = precio;
+  });
+
+  return ventas;
 };
 
 exports.obtenerControlCajaVentasContado = async (req, res) => {
@@ -2097,7 +2161,11 @@ exports.formatearReporte = (ventas) => {
         formaPago: detalle.formaPago?.nombre || "",
         valorCorregido: detalle.precioUnitario || "",
         precioSistema: detalle.precioUnitario || "",
-        precioVenta: detalle.precioVenta || detalle.precioVendedor || "",
+        precioVenta:
+          detalle.precioCargaAuditoria ??
+          detalle.precioVenta ??
+          detalle.precioVendedor ??
+          "",
         precioVendedor: detalle.precioVendedor || "",
         margen: detalle.margen || "",
         costo : detalle.costo || "" , 

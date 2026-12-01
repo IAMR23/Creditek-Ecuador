@@ -5,6 +5,7 @@ const mediaService = require("../../services/ghlBroadcastMediaService");
 const smartListService = require("../../services/ghlSmartListService");
 const queueService = require("../../services/ghlBroadcastQueueService");
 const broadcastScheduler = require("../../services/ghlBroadcastScheduler");
+const floorClientsService = require("../../services/ghlClientesPisoService");
 
 const respondError = (res, error) => res.status(error.statusCode || 500).json({
   ok: false,
@@ -72,6 +73,77 @@ async function send(req, res) {
       statusCode: error.statusCode,
       userId: req.user?.id,
     });
+    return respondError(res, error);
+  }
+}
+
+async function floorConfiguration(_req, res) {
+  try {
+    const [configuracion, agencias] = await Promise.all([
+      floorClientsService.getConfiguration(),
+      floorClientsService.listDetectedAgencies(),
+    ]);
+    return res.json({ ok: true, configuracion, agencias });
+  } catch (error) {
+    return respondError(res, error);
+  }
+}
+
+async function updateFloorConfiguration(req, res) {
+  try {
+    const configuracion = await floorClientsService.saveConfiguration(req.body || {}, req.user.id);
+    return res.json({ ok: true, configuracion });
+  } catch (error) {
+    return respondError(res, error);
+  }
+}
+
+async function floorMessages(_req, res) {
+  try {
+    return res.json({ ok: true, mensajes: await floorClientsService.listMessages() });
+  } catch (error) {
+    return respondError(res, error);
+  }
+}
+
+async function createFloorMessage(req, res) {
+  try {
+    const mensaje = await floorClientsService.createMessage(req.body || {}, req.user.id);
+    return res.status(201).json({ ok: true, mensaje });
+  } catch (error) {
+    return respondError(res, error);
+  }
+}
+
+async function updateFloorMessage(req, res) {
+  try {
+    const mensaje = await floorClientsService.updateMessage(req.params.id, req.body || {}, req.user.id);
+    return res.json({ ok: true, mensaje });
+  } catch (error) {
+    return respondError(res, error);
+  }
+}
+
+async function deleteFloorMessage(req, res) {
+  try {
+    return res.json({ ok: true, deleted: await floorClientsService.deleteMessage(req.params.id) });
+  } catch (error) {
+    return respondError(res, error);
+  }
+}
+
+async function floorBatches(req, res) {
+  try {
+    return res.json({ ok: true, ...await floorClientsService.listBatches(req.query || {}) });
+  } catch (error) {
+    return respondError(res, error);
+  }
+}
+
+async function floorBatch(req, res) {
+  try {
+    return res.json({ ok: true, lote: await floorClientsService.getBatch(req.params.id) });
+  } catch (error) {
     return respondError(res, error);
   }
 }
@@ -249,13 +321,19 @@ module.exports = {
   cancelExecution,
   categories,
   createCategory,
+  createFloorMessage,
   createSavedMessage,
   createSmartList,
   deleteSmartList,
   deleteSavedMessage,
   deleteCategory,
+  deleteFloorMessage,
   execution,
   executions,
+  floorBatch,
+  floorBatches,
+  floorConfiguration,
+  floorMessages,
   pipelines,
   preview,
   savedMessages,
@@ -265,6 +343,8 @@ module.exports = {
   status,
   tags,
   updateCategory,
+  updateFloorConfiguration,
+  updateFloorMessage,
   updateSavedMessage,
   updateSmartList,
   uploadImage,

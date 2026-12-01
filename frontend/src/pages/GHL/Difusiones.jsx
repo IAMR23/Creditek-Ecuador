@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import PropTypes from "prop-types";
 import {
   AlertTriangle,
   BookOpen,
@@ -148,6 +149,7 @@ export default function Difusiones() {
   const authUser = useAuthUser();
   const role = String(authUser?.rol?.nombre || "").trim().toLowerCase();
   const isAdmin = role === "admin" || role === "administrador";
+  const [mainTab, setMainTab] = useState("difusiones");
   const [messageHub, setMessageHub] = useState(null);
   const [contacts, setContacts] = useState([]);
   const [pagination, setPagination] = useState({ page: 1, pageSize: PAGE_SIZE, total: 0, totalPages: 1 });
@@ -938,6 +940,10 @@ export default function Difusiones() {
     setInstances((current) => current.map((instance) => ({ ...instance, selected: shouldSelect })));
   };
 
+  if (mainTab === "clientes-piso") {
+    return <ClientesPisoPanel messageHub={messageHub} onTabChange={setMainTab} />;
+  }
+
   return (
     <div className="min-h-screen space-y-5 bg-gray-50 p-4 md:p-6">
       <header className="flex flex-wrap items-start justify-between gap-3">
@@ -957,6 +963,11 @@ export default function Difusiones() {
           <RefreshCcw size={17} className={loading || contactsLoading ? "animate-spin" : ""} /> Actualizar
         </button>
       </header>
+
+      <div className="flex gap-2 rounded-xl border bg-white p-2 shadow-sm" role="tablist" aria-label="Secciones de difusión">
+        <button type="button" role="tab" aria-selected="true" className="rounded-lg bg-green-600 px-4 py-2 text-sm font-bold text-white">Difusiones</button>
+        <button type="button" role="tab" aria-selected="false" onClick={() => setMainTab("clientes-piso")} className="rounded-lg px-4 py-2 text-sm font-bold text-gray-600 hover:bg-gray-100">Clientes piso</button>
+      </div>
 
       {error && (
         <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
@@ -1810,3 +1821,153 @@ export default function Difusiones() {
     </div>
   );
 }
+
+function ClientesPisoPanel({ messageHub, onTabChange }) {
+  const [config, setConfig] = useState({ activo: false, horaEnvio: "09:00", mensajeIds: [], instanceIndexes: [], batchSize: 3, intervalMinutes: 5 });
+  const [floorMessages, setFloorMessages] = useState([]);
+  const [messageForm, setMessageForm] = useState({ id: null, nombre: "", contenido: "" });
+  const [agencias, setAgencias] = useState([]);
+  const [lotes, setLotes] = useState([]);
+  const [selectedBatch, setSelectedBatch] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [savingMessage, setSavingMessage] = useState(false);
+  const [error, setError] = useState("");
+
+  const loadBatch = useCallback(async (id) => {
+    if (!id) return;
+    const response = await api.get(`/api/ghl/difusiones/clientes-piso/lotes/${id}`);
+    setSelectedBatch(response.data.lote);
+  }, []);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const [configurationResponse, messagesResponse, batchesResponse] = await Promise.all([
+        api.get("/api/ghl/difusiones/clientes-piso/configuracion"),
+        api.get("/api/ghl/difusiones/clientes-piso/mensajes"),
+        api.get("/api/ghl/difusiones/clientes-piso/lotes"),
+      ]);
+      setConfig(configurationResponse.data.configuracion);
+      setFloorMessages(messagesResponse.data.mensajes || []);
+      setAgencias(configurationResponse.data.agencias || []);
+      setLotes(batchesResponse.data.lotes || []);
+      if (selectedBatch?.id) await loadBatch(selectedBatch.id);
+    } catch (requestError) {
+      setError(errorMessage(requestError));
+    } finally {
+      setLoading(false);
+    }
+  }, [loadBatch, selectedBatch?.id]);
+
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    if (!selectedBatch?.id || !["pending", "running"].includes(selectedBatch.estado)) return undefined;
+    const timer = window.setInterval(() => loadBatch(selectedBatch.id).catch(() => {}), 10000);
+    return () => window.clearInterval(timer);
+  }, [loadBatch, selectedBatch?.estado, selectedBatch?.id]);
+
+  const toggleValue = (field, value) => setConfig((current) => ({
+    ...current,
+    [field]: current[field].map(String).includes(String(value))
+      ? current[field].filter((item) => String(item) !== String(value))
+      : [...current[field], value],
+  }));
+
+  const save = async () => {
+    setSaving(true);
+    setError("");
+    try {
+      const response = await api.put("/api/ghl/difusiones/clientes-piso/configuracion", config);
+      setConfig(response.data.configuracion);
+    } catch (requestError) {
+      setError(errorMessage(requestError));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const saveMessage = async (event) => {
+    event.preventDefault();
+    setSavingMessage(true);
+    setError("");
+    try {
+      const payload = { nombre: messageForm.nombre, contenido: messageForm.contenido };
+      if (messageForm.id) {
+        await api.put(`/api/ghl/difusiones/clientes-piso/mensajes/${messageForm.id}`, payload);
+      } else {
+        await api.post("/api/ghl/difusiones/clientes-piso/mensajes", payload);
+      }
+      const response = await api.get("/api/ghl/difusiones/clientes-piso/mensajes");
+      setFloorMessages(response.data.mensajes || []);
+      setMessageForm({ id: null, nombre: "", contenido: "" });
+    } catch (requestError) {
+      setError(errorMessage(requestError));
+    } finally {
+      setSavingMessage(false);
+    }
+  };
+
+  const deleteMessage = async (message) => {
+    if (!window.confirm(`¿Eliminar el mensaje "${message.nombre}" de clientes piso?`)) return;
+    setError("");
+    try {
+      await api.delete(`/api/ghl/difusiones/clientes-piso/mensajes/${message.id}`);
+      setFloorMessages((current) => current.filter((item) => String(item.id) !== String(message.id)));
+      if (String(messageForm.id) === String(message.id)) {
+        setMessageForm({ id: null, nombre: "", contenido: "" });
+      }
+    } catch (requestError) {
+      setError(errorMessage(requestError));
+    }
+  };
+
+  const statusClass = (status) => ({
+    sent: "bg-green-100 text-green-800", synced: "bg-blue-100 text-blue-800",
+    excluded: "bg-amber-100 text-amber-800", error: "bg-red-100 text-red-700",
+    failed: "bg-red-100 text-red-700", pending: "bg-gray-100 text-gray-700",
+    processing: "bg-blue-100 text-blue-800", tagged: "bg-green-100 text-green-800",
+  }[status] || "bg-gray-100 text-gray-700");
+
+  return <div className="min-h-screen space-y-5 bg-gray-50 p-4 md:p-6">
+    <header className="flex flex-wrap items-start justify-between gap-3">
+      <div><div className="text-sm font-semibold text-green-700">GoHighLevel · Message Hub</div><h1 className="text-2xl font-bold text-gray-900">Difusión de mensajes</h1><p className="mt-1 text-sm text-gray-500">Proceso diario de clientes piso aprobados en Uphone.</p></div>
+      <button type="button" onClick={load} disabled={loading} aria-label="Actualizar clientes piso" className="inline-flex items-center gap-2 rounded-lg border bg-white px-3 py-2 text-sm font-bold text-gray-700 shadow-sm disabled:opacity-50"><RefreshCcw size={17} className={loading ? "animate-spin" : ""} /> Actualizar</button>
+    </header>
+    <div className="flex gap-2 rounded-xl border bg-white p-2 shadow-sm" role="tablist" aria-label="Secciones de difusión">
+      <button type="button" role="tab" aria-selected="false" onClick={() => onTabChange("difusiones")} className="rounded-lg px-4 py-2 text-sm font-bold text-gray-600 hover:bg-gray-100">Difusiones</button>
+      <button type="button" role="tab" aria-selected="true" className="rounded-lg bg-green-600 px-4 py-2 text-sm font-bold text-white">Clientes piso</button>
+    </div>
+    {error && <div className="flex gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"><AlertTriangle size={18} />{error}</div>}
+
+    <section className="rounded-xl border bg-white p-5 shadow-sm">
+      <div className="flex flex-wrap items-start justify-between gap-4"><div><h2 className="font-bold text-gray-900">Configuración diaria</h2><p className="mt-1 text-sm text-gray-500">Procesa únicamente las solicitudes del día anterior en America/Guayaquil. No recorre el histórico al activarse.</p></div><label className="flex items-center gap-2 text-sm font-bold"><input type="checkbox" checked={Boolean(config.activo)} onChange={(event) => setConfig({ ...config, activo: event.target.checked })} />Proceso activo</label></div>
+      <div className="mt-5 grid gap-4 md:grid-cols-3">
+        <label className="text-sm font-semibold text-gray-700">Hora diaria<input type="time" value={config.horaEnvio || "09:00"} onChange={(event) => setConfig({ ...config, horaEnvio: event.target.value })} className="mt-1 w-full rounded-lg border px-3 py-2.5" /></label>
+        <label className="text-sm font-semibold text-gray-700">Máximo por lote<input type="number" min="1" max="20" value={config.batchSize || 3} onChange={(event) => setConfig({ ...config, batchSize: Number(event.target.value) })} className="mt-1 w-full rounded-lg border px-3 py-2.5" /></label>
+        <label className="text-sm font-semibold text-gray-700">Intervalo (minutos)<input type="number" min="1" max="1440" value={config.intervalMinutes || 5} onChange={(event) => setConfig({ ...config, intervalMinutes: Number(event.target.value) })} className="mt-1 w-full rounded-lg border px-3 py-2.5" /></label>
+      </div>
+      <div className="mt-5 grid gap-5 lg:grid-cols-2">
+        <div><div className="flex items-center justify-between gap-2"><div><h3 className="text-sm font-bold text-gray-800">Mensajes de clientes piso</h3><p className="text-xs text-gray-500">Biblioteca exclusiva para este proceso.</p></div><button type="button" onClick={() => setMessageForm({ id: null, nombre: "", contenido: "" })} className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-bold text-green-700" aria-label="Crear mensaje de clientes piso"><Plus size={15} />Nuevo</button></div><div className="mt-2 max-h-64 space-y-2 overflow-auto rounded-lg border p-3">{floorMessages.map((message) => <div key={message.id} className="flex items-start gap-2 rounded-lg p-2 text-sm hover:bg-gray-50"><label className="flex min-w-0 flex-1 cursor-pointer gap-2"><input type="checkbox" checked={(config.mensajeIds || []).map(String).includes(String(message.id))} onChange={() => toggleValue("mensajeIds", message.id)} /><span className="min-w-0"><strong>{message.nombre}</strong><span className="mt-0.5 block line-clamp-2 text-xs text-gray-500">{message.contenido}</span></span></label><button type="button" onClick={() => setMessageForm({ id: message.id, nombre: message.nombre, contenido: message.contenido })} className="rounded-md p-1.5 text-blue-700 hover:bg-blue-50" aria-label={`Editar mensaje ${message.nombre}`}><Pencil size={15} /></button><button type="button" onClick={() => deleteMessage(message)} className="rounded-md p-1.5 text-red-700 hover:bg-red-50" aria-label={`Eliminar mensaje ${message.nombre}`}><Trash2 size={15} /></button></div>)}{!floorMessages.length && <p className="text-sm text-gray-500">No hay mensajes de clientes piso. Cree uno para poder activar el proceso.</p>}</div></div>
+        <div><h3 className="text-sm font-bold text-gray-800">Instancias de salida</h3><div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">{[1, 2, 3, 4, 5].map((index) => <label key={index} className="flex items-center gap-2 rounded-lg border p-3 text-sm font-semibold"><input type="checkbox" checked={(config.instanceIndexes || []).map(Number).includes(index)} onChange={() => toggleValue("instanceIndexes", index)} />Instancia {index}</label>)}</div><p className="mt-2 text-xs text-gray-500">{messageHub?.configured ? `${messageHub.providerName} disponible.` : "Message Hub no disponible; el proceso no podrá enviar."}</p></div>
+      </div>
+      <form onSubmit={saveMessage} className="mt-5 rounded-xl border border-green-100 bg-green-50/50 p-4"><div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="text-sm font-bold text-gray-900">{messageForm.id ? "Editar mensaje de clientes piso" : "Crear mensaje de clientes piso"}</h3><p className="text-xs text-gray-500">Estos mensajes no aparecen en las difusiones normales.</p></div>{messageForm.id && <button type="button" onClick={() => setMessageForm({ id: null, nombre: "", contenido: "" })} className="text-xs font-bold text-gray-600">Cancelar edición</button>}</div><div className="mt-3 grid gap-3 md:grid-cols-[240px_1fr]"><label className="text-sm font-semibold text-gray-700">Nombre<input type="text" minLength="3" maxLength="120" required value={messageForm.nombre} onChange={(event) => setMessageForm((current) => ({ ...current, nombre: event.target.value }))} className="mt-1 w-full rounded-lg border bg-white px-3 py-2.5" placeholder="Ej. Seguimiento clientes piso" /></label><label className="text-sm font-semibold text-gray-700">Contenido<textarea rows="3" required value={messageForm.contenido} onChange={(event) => setMessageForm((current) => ({ ...current, contenido: event.target.value }))} className="mt-1 w-full resize-y rounded-lg border bg-white px-3 py-2.5" placeholder="Escriba el mensaje para clientes piso" /></label></div><div className="mt-3 flex justify-end"><button type="submit" disabled={savingMessage} className="inline-flex items-center gap-2 rounded-lg bg-gray-900 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{savingMessage ? <LoaderCircle size={16} className="animate-spin" /> : <Save size={16} />}{messageForm.id ? "Guardar cambios" : "Crear mensaje"}</button></div></form>
+      <div className="mt-5 rounded-lg bg-gray-50 p-3 text-sm text-gray-600"><strong>Agencias detectadas en Uphone:</strong> {agencias.length ? agencias.join(", ") : "No se encontraron valores coincidentes para Matriz, Sangolquí o Caupicho."}</div>
+      <div className="mt-4 flex justify-end"><button type="button" onClick={save} disabled={saving} className="inline-flex items-center gap-2 rounded-lg bg-green-600 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">{saving ? <LoaderCircle size={17} className="animate-spin" /> : <Save size={17} />}Guardar configuración</button></div>
+    </section>
+
+    <section className="grid gap-5 xl:grid-cols-[340px_1fr]">
+      <div className="rounded-xl border bg-white shadow-sm"><div className="border-b p-4"><h2 className="font-bold text-gray-900">Lotes diarios</h2><p className="text-xs text-gray-500">La fecha corresponde a la solicitud Uphone.</p></div><div className="max-h-[620px] divide-y overflow-auto">{lotes.map((lot) => <button key={lot.id} type="button" onClick={() => loadBatch(lot.id).catch((requestError) => setError(errorMessage(requestError)))} className={`w-full p-4 text-left hover:bg-gray-50 ${String(selectedBatch?.id) === String(lot.id) ? "bg-green-50" : ""}`}><div className="flex justify-between gap-2"><strong className="text-sm text-gray-900">{lot.fechaOrigen}</strong><span className={`rounded-full px-2 py-1 text-xs font-bold ${statusClass(lot.estado)}`}>{lot.estado}</span></div><p className="mt-1 text-xs text-gray-500">{lot.total} registros · {lot.pendientes} preparados · {lot.excluidos} excluidos · {lot.errores} errores</p></button>)}{!lotes.length && <p className="p-6 text-center text-sm text-gray-500">Aún no existen lotes procesados.</p>}</div></div>
+      <div className="overflow-hidden rounded-xl border bg-white shadow-sm">{selectedBatch ? <><div className="border-b p-4"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-bold text-gray-900">Lote del {selectedBatch.fechaOrigen}</h2><p className="text-xs text-gray-500">Ejecución {selectedBatch.ejecucionId ? `#${selectedBatch.ejecucionId}` : "sin envío"}</p></div><button type="button" onClick={() => loadBatch(selectedBatch.id)} className="rounded-lg border p-2 text-gray-600" aria-label="Actualizar progreso del lote"><RefreshCcw size={17} /></button></div><div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">{Object.entries(selectedBatch.resumen || {}).map(([key, value]) => <div key={key} className="rounded-lg bg-gray-50 p-3 text-center"><div className="text-xl font-bold text-gray-900">{value}</div><div className="text-xs capitalize text-gray-500">{key}</div></div>)}</div></div><div className="max-h-[520px] overflow-auto"><table className="min-w-[900px] w-full text-sm"><thead className="sticky top-0 bg-gray-50 text-left text-xs uppercase text-gray-500"><tr><th className="px-3 py-3">Fecha origen</th><th className="px-3 py-3">Agencia</th><th className="px-3 py-3">Cliente</th><th className="px-3 py-3">Teléfono</th><th className="px-3 py-3">Instancia</th><th className="px-3 py-3">Sincronización</th><th className="px-3 py-3">Envío</th><th className="px-3 py-3">Novedad</th></tr></thead><tbody className="divide-y">{(selectedBatch.detalles || []).map((detail) => <tr key={detail.id}><td className="px-3 py-3">{selectedBatch.fechaOrigen}</td><td className="px-3 py-3">{detail.agencia || "—"}</td><td className="px-3 py-3 font-semibold">{detail.cliente || "—"}</td><td className="px-3 py-3">{detail.telefono || "—"}</td><td className="px-3 py-3">{detail.instanceIndex ? `WA#${detail.instanceIndex}` : "—"}</td><td className="px-3 py-3"><span className={`rounded-full px-2 py-1 text-xs font-bold ${statusClass(detail.syncStatus)}`}>{detail.syncStatus}</span></td><td className="px-3 py-3"><span className={`rounded-full px-2 py-1 text-xs font-bold ${statusClass(detail.estadoEnvio)}`}>{detail.estadoEnvio}</span></td><td className="max-w-xs px-3 py-3 text-xs text-red-700">{detail.errorEnvio || "—"}</td></tr>)}</tbody></table></div></> : <div className="p-12 text-center text-sm text-gray-500"><Eye className="mx-auto mb-2" />Seleccione un lote para revisar su progreso.</div>}</div>
+    </section>
+  </div>;
+}
+
+ClientesPisoPanel.propTypes = {
+  messageHub: PropTypes.shape({
+    configured: PropTypes.bool,
+    providerName: PropTypes.string,
+  }),
+  onTabChange: PropTypes.func.isRequired,
+};

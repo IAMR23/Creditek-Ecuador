@@ -1239,6 +1239,8 @@ module.exports = {
   crearCatalogoUsuariosUphone,
   crearResumenVendedores,
   crearResumenTelefonos099999,
+  clasificarResultado,
   normalizarCedula,
+  normalizarEncabezado,
   parsearExcel,
 };

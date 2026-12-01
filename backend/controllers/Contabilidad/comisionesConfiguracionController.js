@@ -16,6 +16,14 @@ const listarComisiones = async (req, res) => {
   }
 };
 
+const listarUsuariosDisponibles = async (_req, res) => {
+  try {
+    res.json(await service.listarUsuariosDisponibles());
+  } catch (error) {
+    responderError(res, error);
+  }
+};
+
 const obtenerComision = async (req, res) => {
   try {
     const registro = await service.obtenerComision(req.params.id);
@@ -54,6 +62,7 @@ const desactivarComision = async (req, res) => {
 
 module.exports = {
   listarComisiones,
+  listarUsuariosDisponibles,
   obtenerComision,
   crearComision,
   actualizarComision,

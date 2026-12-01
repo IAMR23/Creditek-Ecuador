@@ -3,6 +3,7 @@ jest.mock("./ghlBroadcastQueueService", () => ({
   processDueExecutions: jest.fn(),
   recoverStaleExecutions: jest.fn(),
 }));
+jest.mock("./ghlClientesPisoService", () => ({ tick: jest.fn().mockResolvedValue(null) }));
 
 const cron = require("node-cron");
 const queueService = require("./ghlBroadcastQueueService");
@@ -24,6 +25,7 @@ describe("ghlBroadcastScheduler", () => {
     jest.spyOn(console, "log").mockImplementation(() => {});
 
     await expect(scheduler.start()).resolves.toBe(task);
+    await new Promise((resolve) => setImmediate(resolve));
     expect(cron.schedule).toHaveBeenCalledWith("* * * * *", expect.any(Function), {
       timezone: "America/Guayaquil",
     });

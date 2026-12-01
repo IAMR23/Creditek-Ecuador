@@ -27,6 +27,8 @@ const {
   isFutureCommercialWeek,
   isActiveDuringPeriod,
   buildWeeklyRulesByGroup,
+  buildPersonalWeeklyRules,
+  resolveWeeklyCommissionRules,
   buildMonthlyRulesByGroup,
   calculateCommission,
   calculateLeaderAverage,
@@ -49,6 +51,56 @@ const {
   eliminarEquipoSemanalJefeComercial,
   eliminarEquipoSemanalSupervisorComercial,
 } = require("./pagosComisionesService");
+
+describe("comisiones semanales particulares por usuario", () => {
+  const cargoId = 7;
+  const usuarioParticular = 101;
+  const configs = [
+    { usuarioId: null, rolPagoId: cargoId, periodo: "COMISION_SEMANAL", unidadesVendidas: "10...", comisionPorEquipo: 1.5, porcentaje: null },
+    ...[
+      ["10-12", 3], ["13-15", 4.5], ["16-19", 5], ["20-24", 7], ["25...", 10],
+    ].map(([unidadesVendidas, comisionPorEquipo]) => ({
+      usuarioId: usuarioParticular,
+      rolPagoId: cargoId,
+      periodo: "COMISION_SEMANAL",
+      unidadesVendidas,
+      comisionPorEquipo,
+      porcentaje: null,
+    })),
+  ];
+  const general = buildWeeklyRulesByGroup(configs)[`ROL:${cargoId}`];
+  const personal = buildPersonalWeeklyRules(configs);
+
+  test.each([
+    [9, 0], [10, 30], [12, 36], [13, 58.5], [15, 67.5],
+    [16, 80], [19, 95], [20, 140], [24, 168], [25, 250],
+  ])("aplica el escalón completo en el límite %i", (ventas, esperado) => {
+    const rules = resolveWeeklyCommissionRules({
+      usuarioId: usuarioParticular,
+      rolPagoId: cargoId,
+      generalRules: general,
+      personalRulesByUser: personal,
+    });
+    expect(calculateCommission({ rules, venden: ventas, valorVendido: 0 }).totalComisiones).toBe(esperado);
+  });
+
+  test("no mezcla la tabla particular con la general fuera de rango", () => {
+    const rules = resolveWeeklyCommissionRules({
+      usuarioId: usuarioParticular, rolPagoId: cargoId,
+      generalRules: general, personalRulesByUser: personal,
+    });
+    expect(calculateCommission({ rules, venden: 9, valorVendido: 0 }).totalComisiones).toBe(0);
+  });
+
+  test("otro usuario conserva la tabla general y la particular siempre aplica al asignado", () => {
+    const resolve = (usuarioId) => resolveWeeklyCommissionRules({
+      usuarioId, rolPagoId: cargoId, generalRules: general,
+      personalRulesByUser: personal,
+    });
+    expect(calculateCommission({ rules: resolve(202), venden: 10, valorVendido: 0 }).totalComisiones).toBe(15);
+    expect(calculateCommission({ rules: resolve(usuarioParticular), venden: 10, valorVendido: 0 }).totalComisiones).toBe(30);
+  });
+});
 const ConfiguracionMesComision = require("../models/ConfiguracionMesComision");
 const PagoComisionEquipoSemanal = require("../models/PagoComisionEquipoSemanal");
 const PagoComisionPeriodo = require("../models/PagoComisionPeriodo");

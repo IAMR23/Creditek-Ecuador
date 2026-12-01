@@ -8,6 +8,14 @@ async function tick(now = new Date()) {
   if (running) return [];
   running = true;
   try {
+    try {
+      await require("./ghlClientesPisoService").tick(now);
+    } catch (error) {
+      console.error("[GHL_CLIENTES_PISO] PREPARATION_ERROR", {
+        code: error.code || "GHL_FLOOR_PREPARATION_ERROR",
+        message: error.message,
+      });
+    }
     return await queueService.processDueExecutions(now);
   } finally {
     running = false;

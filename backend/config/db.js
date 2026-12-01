@@ -1230,6 +1230,20 @@ const ensureUsuariosMetaMinimaPreSyncSchema = async (queryInterface) => {
   await sequelize.query(sql);
 };
 
+const ensureComisionesParticularesPreSyncSchema = async (queryInterface) => {
+  const tables = await queryInterface.showAllTables();
+  if (!tables.includes("comisiones_configuracion")) return;
+
+  const sql = fs.readFileSync(
+    path.join(
+      __dirname,
+      "../migrations/202611300001-add-usuario-vigencia-comisiones.sql",
+    ),
+    "utf8",
+  );
+  await sequelize.query(sql);
+};
+
 const ensureSupervisorCallCenterComisionesSchema = async (queryInterface) => {
   const tables = await queryInterface.showAllTables();
   const requiredTables = [
@@ -2542,12 +2556,15 @@ const connectDB = async () => {
     await ensureUsuariosJornada75PreSyncSchema(queryInterface);
     await ensureUsuariosActivoNominaPreSyncSchema(queryInterface);
     await ensureUsuariosMetaMinimaPreSyncSchema(queryInterface);
+    await ensureComisionesParticularesPreSyncSchema(queryInterface);
     await ensureGhlBroadcastQueueSchema(await queryInterface.showAllTables());
     await sequelize.sync({});
     for (const migration of [
       "202610060001-create-logistica-combustible.sql",
       "202610060002-combustible-vehiculo-sin-consumo.sql",
       "202610060003-combustible-catalogo-vehiculos.sql",
+      "202611300002-create-ghl-clientes-piso.sql",
+      "202611300003-create-ghl-clientes-piso-mensajes.sql",
     ]) {
       await sequelize.query(
         fs.readFileSync(path.join(__dirname, "../migrations", migration), "utf8"),
