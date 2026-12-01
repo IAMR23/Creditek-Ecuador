@@ -126,8 +126,9 @@ services:
       DB_PORT: ${APOLO_DB_PORT}
       WEB_CORS: ${APOLO_WEB_CORS}
       JWT_SECRET: ${APOLO_JWT_SECRET}
-      ghl_token_abs: ${ghl_token_abs:?Configure ghl_token_abs en el archivo .env principal}
-      ghl_location_id_abs: ${ghl_location_id_abs:?Configure ghl_location_id_abs en el archivo .env principal}
+      # El envio de entrevistas de ABS usa la misma instancia GHL configurada para RVE.
+      ghl_token_abs: ${GHL_TOKEN:?Configure GHL_TOKEN en el archivo .env principal}
+      ghl_location_id_abs: ${GHL_LOCATION_ID:?Configure GHL_LOCATION_ID en el archivo .env principal}
       GHL_BASE_URL_ABS: ${GHL_BASE_URL_ABS:-https://services.leadconnectorhq.com}
       GHL_MESSAGE_HUB_PROVIDER_NAME_ABS: ${GHL_MESSAGE_HUB_PROVIDER_NAME_ABS:-Whatsapp}
       # ABS envía salidas a RVE y expone la consulta interna de usuarios.

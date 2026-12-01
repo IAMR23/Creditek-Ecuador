@@ -142,9 +142,9 @@ const sendInterviewLink = async (
   }
 
   const instance = Number.parseInt(instanceIndex, 10);
-  if (!Number.isInteger(instance) || instance < 1 || instance > 5) {
+  if (!Number.isInteger(instance) || instance < 1 || instance > 10) {
     throw serviceError(
-      "Seleccione una instancia de envio entre 1 y 5.",
+      "Seleccione una instancia de envio entre 1 y 10.",
       "GHL_ABS_INSTANCE_INVALID",
     );
   }

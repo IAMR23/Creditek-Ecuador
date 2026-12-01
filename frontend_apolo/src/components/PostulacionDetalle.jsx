@@ -179,7 +179,7 @@ function RecordList({ records = [], titlePrefix, emptyText, order }) {
 }
 
 export default function ModalDetalle({ postulacion, onClose }) {
-  const [instanceIndex, setInstanceIndex] = useState(1);
+  const [instanceIndex, setInstanceIndex] = useState(10);
   const [sendingInterview, setSendingInterview] = useState(false);
   const formulario = postulacion?.formulario || {};
   const datos = formulario.datos_personales || {};
@@ -272,7 +272,7 @@ export default function ModalDetalle({ postulacion, onClose }) {
                 className="rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm font-bold text-slate-700 outline-none focus:border-orange-500"
                 aria-label="Instancia para enviar entrevista"
               >
-                {[1, 2, 3, 4, 5].map((index) => (
+                {Array.from({ length: 10 }, (_, index) => index + 1).map((index) => (
                   <option key={index} value={index}>WA#{index}</option>
                 ))}
               </select>

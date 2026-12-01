@@ -39,7 +39,7 @@ test("envia el enlace mediante el proveedor e instancia de Message Hub", async (
   };
 
   const result = await sendInterviewLink(
-    { phone: "0991234567", instanceIndex: 3 },
+    { phone: "0991234567", instanceIndex: 10 },
     {
       getConfig: () => ({
         token: "secret",
@@ -50,7 +50,7 @@ test("envia el enlace mediante el proveedor e instancia de Message Hub", async (
     },
   );
 
-  assert.equal(result.instanceIndex, 3);
+  assert.equal(result.instanceIndex, 10);
   assert.equal(result.messageId, "message-1");
   assert.equal(calls.length, 3);
   assert.equal(calls[0].options.headers.Version, "v3");
@@ -64,7 +64,7 @@ test("envia el enlace mediante el proveedor e instancia de Message Hub", async (
     type: "SMS",
     contactId: "contact-1",
     conversationProviderId: "provider-abs",
-    message: `${INTERVIEW_MESSAGE}\n\n{ WA#3 }`,
+    message: `${INTERVIEW_MESSAGE}\n\n{ WA#10 }`,
   });
 });
 
@@ -75,9 +75,9 @@ test("compone el saludo de Steeven antes del enlace de entrevista", () => {
   );
 });
 
-test("rechaza instancias fuera de los cinco canales disponibles", async () => {
+test("rechaza instancias fuera de los diez canales disponibles", async () => {
   await assert.rejects(
-    () => sendInterviewLink({ phone: "0991234567", instanceIndex: 6 }),
+    () => sendInterviewLink({ phone: "0991234567", instanceIndex: 11 }),
     { code: "GHL_ABS_INSTANCE_INVALID" },
   );
 });
