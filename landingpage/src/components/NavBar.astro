@@ -11,32 +11,32 @@ const { solid = false } = Astro.props;
   class:list={["fixed z-50 w-full transition-all duration-300", { solid }]}
 >
   <nav
-    class="container mx-auto px-4 py-4 flex items-center justify-between relative"
+    class="container mx-auto px-4 py-4 flex items-center justify-center relative"
   >
-    <div class="flex items-center">
+    <div class="absolute left-4 flex items-center">
       <a href="/" aria-label="Ir al inicio de Creditek">
-        <img src="/Creditek/logo.png" alt="Creditek" width="150" height="50" />
+        <img src="/Creditek_icono.svg" alt="Creditek" width="150" height="50" />
       </a>
     </div>
 
     <!-- Menú para pantallas grandes -->
     <div
-      class="hidden md:flex space-x-4 lg:space-x-6 font-bold text-white text-sm lg:text-base
-         absolute left-1/2 transform -translate-x-1/2 text-center justify-center items-center"
+      class="hidden xl:flex gap-6 font-bold text-white text-sm
+         text-center justify-center items-center"
     >
       <a href="/" class="nav-link">Inicio</a>
-      <a href="/celulares-a-credito/" class="nav-link">Celulares</a>
-      <a href="/televisores-a-credito/" class="nav-link">Televisiones</a>
-      <a href="/credito/" class="nav-link">Crédito</a>
-      <a href="/requisitos-credito/" class="nav-link">Requisitos</a>
-      <a href="/sucursales/" class="nav-link">Sucursales</a>
-      <a href="/preguntas-frecuentes/" class="nav-link">Preguntas</a>
+      <a href="/celulares-a-credito/" class="nav-link">Elegir Mi Celular</a>
+      <a href="/televisores-a-credito/" class="nav-link">Elegir Mi Televisor</a>
+      <a href="/sucursales/" class="nav-link">Locales</a>
+      <a href="/#noticias" class="nav-link">Noticias</a>
+      <a href="/#quienes-somos" class="nav-link">Testimonio</a>
+      <a href="/trabaja-con-nosotros/" class="nav-link">Trabaja Con Nosotros</a>
     </div>
 
     <!-- Botón hamburguesa para móviles -->
     <button
       id="menu-toggle"
-      class="md:hidden flex items-center"
+      class="xl:hidden ml-auto flex items-center"
       type="button"
       aria-label="Abrir menú de navegación"
       aria-controls="mobile-menu"
@@ -61,16 +61,16 @@ const { solid = false } = Astro.props;
   <!-- Menú móvil desplegable -->
   <div
     id="mobile-menu"
-    class="hidden md:hidden bg-opacity-90 backdrop-blur-sm text-white text-center"
+    class="hidden xl:hidden bg-opacity-90 backdrop-blur-sm text-white text-center"
   >
     <div class="container mx-auto px-4 py-3 flex flex-col space-y-4">
       <a href="/" class="nav-link">Inicio</a>
-      <a href="/celulares-a-credito/" class="nav-link">Celulares</a>
-      <a href="/televisores-a-credito/" class="nav-link">Televisiones</a>
-      <a href="/credito/" class="nav-link">Crédito</a>
-      <a href="/requisitos-credito/" class="nav-link">Requisitos</a>
-      <a href="/sucursales/" class="nav-link">Sucursales</a>
-      <a href="/preguntas-frecuentes/" class="nav-link">Preguntas</a>
+      <a href="/celulares-a-credito/" class="nav-link">Elegir Mi Celular</a>
+      <a href="/televisores-a-credito/" class="nav-link">Elegir Mi Televisor</a>
+      <a href="/sucursales/" class="nav-link">Locales</a>
+      <a href="/#noticias" class="nav-link">Noticias</a>
+      <a href="/#quienes-somos" class="nav-link">Testimonio</a>
+      <a href="/trabaja-con-nosotros/" class="nav-link">Trabaja Con Nosotros</a>
     </div>
   </div>
 </header>
@@ -78,6 +78,7 @@ const { solid = false } = Astro.props;
 <style>
   .nav-link {
     position: relative;
+    white-space: nowrap;
     transition: all 0.3s ease;
   }
 
@@ -97,17 +98,21 @@ const { solid = false } = Astro.props;
   }
 
   #navbar {
-    background-color: rgba(91, 86, 86, 0);
+    background-color: #38a430;
     backdrop-filter: blur(5px);
   }
 
   #navbar.solid {
-    background-color: #000;
+    background-color: #38a430;
   }
 
   #navbar.scrolled {
-    background-color: rgba(81, 72, 72, 0.7);
+    background-color: #38a430;
     box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+  }
+
+  #mobile-menu {
+    background-color: #38a430;
   }
 </style>
 

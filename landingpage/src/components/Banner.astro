@@ -1,128 +1,86 @@
----
-import { FBURL, INS, TIKTOK } from "../const/constSocialNetworks";
----
-
 <section class="hero">
-  <div class="overlay"></div>
-
   <div class="hero-content">
     <!-- IZQUIERDA -->
     <div class="hero-text">
-      <h1>Celulares y <span>televisores</span> a crédito </h1>
+      <h1>Tu nuevo <span>celular </span> o <span>televisor</span> solo con tu cédula</h1>
 
       <p class="subtitle">
-        Envios a <span>Quito</span> y toda la <span> Sierra Ecuatoriana</span>. Conoce el proceso de solicitud y recibe información en nuestros canales de atención.
+        Envios a <span>Quito</span> y toda la <span> Sierra Ecuatoriana</span>
       </p>
 
       <div class="hero-buttons">
-        <a href="/trabaja-con-nosotros" class="btn btn-primary"> Trabaja con nosotros </a>
-        <a
-         target="_blank" rel="noopener noreferrer" href="https://api.whatsapp.com/send/?phone=593984287413&text=Hola%2C+me+gustar%C3%ADa+obtener+m%C3%A1s+informaci%C3%B3n.&type=phone_number&app_absent=0" class="btn btn-secondary"> Quiero un producto </a>
+        <a href="/solicitud-credito/" class="btn btn-primary">Aplica ahora</a>
       </div>
-
-    <div class="social-networks">
-      <a href={FBURL} class="social-link social-icon-link" target="_blank" rel="noopener noreferrer">
-        <img
-          class="social-icon social-icon-facebook"
-          src="/icon/icofb.webp"
-          alt="Creditek en Facebook"
-          width="1024"
-          height="1024"
-        />
-      </a>
-
-      <a href={INS} class="social-link social-icon-link" target="_blank" rel="noopener noreferrer">
-        <img
-          class="social-icon social-icon-instagram"
-          src="/icon/icoinstagram.webp"
-          alt="Creditek en Instagram"
-          width="512"
-          height="512"
-        />
-      </a>
-
-      <a href={TIKTOK} class="social-link social-icon-link" target="_blank" rel="noopener noreferrer">
-        <img
-          class="social-icon social-icon-tiktok"
-          src="/icon/tiktok.webp"
-          alt="Creditek en TikTok"
-          width="2000"
-          height="2000"
-        />
-      </a>
-    </div>
     </div>
 
     <!-- DERECHA -->
     <div class="hero-image">
       <img
-        src="/Creditek/Principal.jpeg"
-        alt="Mascota de Creditek "
-        width="1280"
-        height="853"
+        src="/familia.png"
+        alt="Familia Creditek mostrando sus celulares"
+        width="1122"
+        height="1370"
         loading="eager"
         decoding="async"
         fetchpriority="high"
       />
     </div>
   </div>
-
-  <div class="wave">
-    <svg viewBox="0 0 1440 100" preserveAspectRatio="none">
-      <path
-        fill="#ffffff"
-        d="M0,64L80,58.7C160,53,320,43,480,48C640,53,800,75,960,80C1120,85,1280,75,1360,69.3L1440,64L1440,320L0,320Z"
-      ></path>
-    </svg>
-  </div>
 </section>
 
 <style>
   .hero {
     position: relative;
-    min-height: 100vh;
-    background: linear-gradient(135deg, #0f9d58, #ff8c00);
+    min-height: 760px;
+    background-color: #38a430;
+    background-image: linear-gradient(115deg, rgba(0, 0, 0, 0.66) 0%, rgba(0, 0, 0, 0.38) 44%, rgba(0, 0, 0, 0) 100%);
     display: flex;
     align-items: center;
+    border-bottom-right-radius: 110px;
     overflow: hidden;
-  }
-
-  .overlay {
-    position: absolute;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.35);
   }
 
   .hero-content {
     position: relative;
     z-index: 2;
-    max-width: 1200px;
+    width: 100%;
+    max-width: 1440px;
+    min-height: 760px;
     margin: auto;
-    padding: 2rem;
+    padding: 7rem 3.5rem 0;
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
     align-items: center;
-    gap: 3rem;
+    gap: 1rem;
     color: white;
   }
 
+  .hero-text {
+    position: relative;
+    z-index: 2;
+    padding-bottom: 5rem;
+  }
+
   .hero-text h1 {
-    font-size: clamp(2.25rem, 5vw, 3.2rem);
-    font-weight: 800;
-    line-height: 1.02;
-    letter-spacing: -0.02em;
-    margin-bottom: 1rem;
+    max-width: 720px;
+    font-size: clamp(3.5rem, 5.7vw, 6rem);
+    font-weight: 900;
+    line-height: 0.98;
+    letter-spacing: -0.045em;
+    margin-bottom: 2rem;
   }
 
   .hero-text h1 span {
-    color: #ffb703;
+    color: #38a430;
   }
 
   .subtitle {
-    font-size: 1.2rem;
-    margin-bottom: 2rem;
-    line-height: 1.5;
-    max-width: 420px;
+    max-width: 560px;
+    margin-bottom: 2.5rem;
+    color: rgba(255, 255, 255, 0.82);
+    font-size: clamp(1.1rem, 1.5vw, 1.4rem);
+    font-weight: 500;
+    line-height: 1.45;
   }
 
   .hero-buttons {
@@ -132,123 +90,73 @@ import { FBURL, INS, TIKTOK } from "../const/constSocialNetworks";
   }
 
   .btn {
-    padding: 0.9rem 1.8rem;
-    border-radius: 8px;
-    font-weight: 600;
+    padding: 1rem 2rem;
+    border-radius: 0 0 24px 0;
+    font-size: 1.05rem;
+    font-weight: 700;
     text-decoration: none;
     transition: all 0.3s ease;
   }
 
   .btn-primary {
-    background: #ff8c00;
+    background: #f38d2b;
     color: white;
   }
 
   .btn-primary:hover {
-    background: #e67600;
+    background: #d87518;
+    transform: translateY(-2px);
   }
 
-  .btn-secondary {
-    border: 2px solid white;
-    color: white;
-  }
-
-  .btn-secondary:hover {
-    background: white;
-    color: #0f9d58;
-  }
-
-  .social-icons {
+  .hero-image {
+    align-self: end;
     display: flex;
-    gap: 0.8rem;
-  }
-
-  .social-networks {
-    display: flex;
-    align-items: center;
-    gap: 0.375rem;
-  }
-
-  .social-icon-link {
-    display: flex;
-    width: 44px;
-    height: 44px;
-    align-items: center;
-    justify-content: center;
-    overflow: hidden;
-    transition: transform 0.2s ease;
-  }
-
-  .social-icon-link:hover {
-    transform: scale(1.08);
-  }
-
-  .social-icon {
-    flex: none;
-    max-width: none;
-  }
-
-  .social-icon-facebook {
-    width: 40px;
-    height: 40px;
-  }
-
-  .social-icon-instagram {
-    width: 84px;
-    height: 84px;
-  }
-
-  .social-icon-tiktok {
-    width: 67px;
-    height: 67px;
-  }
-
-  .social {
-    width: 38px;
-    height: 38px;
-    background: white;
-    color: #333;
-    border-radius: 6px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    transition: transform 0.3s;
-  }
-
-  .social:hover {
-    transform: translateY(-3px);
+    height: 680px;
+    align-items: flex-end;
+    justify-content: flex-end;
   }
 
   .hero-image img {
-    width: 100%;
-    max-width: 500px;
-    border-radius: 16px;
-    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.35);
-  }
-
-  .wave {
-    position: absolute;
-    bottom: 0;
-    width: 100%;
-    height: 100px;
+    width: auto;
+    max-width: 100%;
+    height: 100%;
+    object-fit: contain;
+    object-position: right bottom;
+    filter: drop-shadow(0 24px 28px rgba(0, 0, 0, 0.22));
   }
 
   @media (max-width: 900px) {
+    .hero {
+      min-height: auto;
+      border-bottom-right-radius: 64px;
+    }
+
     .hero-content {
+      min-height: auto;
+      padding: 8rem 1.5rem 0;
       grid-template-columns: 1fr;
-      text-align: center;
+      gap: 0;
+    }
+
+    .hero-text {
+      padding-bottom: 1.5rem;
     }
 
     .hero-text h1 {
-      font-size: 2.5rem;
+      font-size: clamp(2.7rem, 12vw, 4.5rem);
     }
 
     .hero-buttons {
+      margin-bottom: 0;
+    }
+
+    .hero-image {
+      height: min(660px, 115vw);
       justify-content: center;
     }
 
     .hero-image img {
-      margin: auto;
+      object-position: center bottom;
     }
   }
 </style>
