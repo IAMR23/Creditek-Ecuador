@@ -1,6 +1,7 @@
 const DEFAULT_BASE_URL = "https://services.leadconnectorhq.com";
 const CONTACTS_VERSION = "2021-07-28";
 const MESSAGE_HUB_VERSION = "v3";
+const INTERVIEW_TAG = "agendada";
 const INTERVIEW_LINK =
   "https://api.leadconnectorhq.com/widget/booking/yZugQ0YEbwH5E3Op7OJ9";
 const INTERVIEW_MESSAGE =
@@ -220,14 +221,40 @@ const sendInterviewLink = async (
     request,
   );
 
+  try {
+    await requestGhl(
+      config,
+      `/contacts/${encodeURIComponent(contactId)}/tags`,
+      {
+        method: "POST",
+        headers: {
+          Version: MESSAGE_HUB_VERSION,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ tags: [INTERVIEW_TAG] }),
+      },
+      request,
+    );
+  } catch (error) {
+    const tagError = serviceError(
+      "El enlace de entrevista fue enviado, pero no se pudo agregar la etiqueta agendada. No vuelva a enviar el mensaje; revise el contacto en HighLevel.",
+      "GHL_ABS_INTERVIEW_TAG_FAILED",
+      502,
+    );
+    tagError.cause = error;
+    throw tagError;
+  }
+
   return {
     phone: normalizedPhone,
     instanceIndex: instance,
     messageId: compact(messagePayload?.messageId || messagePayload?.data?.messageId) || null,
+    tag: INTERVIEW_TAG,
   };
 };
 
 module.exports = {
+  INTERVIEW_TAG,
   INTERVIEW_LINK,
   INTERVIEW_MESSAGE,
   normalizeEcuadorMobilePhone,

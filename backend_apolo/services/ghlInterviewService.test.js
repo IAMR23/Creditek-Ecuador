@@ -2,6 +2,7 @@ const assert = require("node:assert/strict");
 const { test } = require("node:test");
 
 const {
+  INTERVIEW_TAG,
   INTERVIEW_LINK,
   INTERVIEW_MESSAGE,
   normalizeEcuadorMobilePhone,
@@ -35,7 +36,10 @@ test("envia el enlace mediante el proveedor e instancia de Message Hub", async (
     if (url.endsWith("/contacts/upsert")) {
       return jsonResponse({ contact: { id: "contact-1" } });
     }
-    return jsonResponse({ messageId: "message-1" });
+    if (url.endsWith("/conversations/messages")) {
+      return jsonResponse({ messageId: "message-1" });
+    }
+    return jsonResponse({});
   };
 
   const result = await sendInterviewLink(
@@ -52,7 +56,8 @@ test("envia el enlace mediante el proveedor e instancia de Message Hub", async (
 
   assert.equal(result.instanceIndex, 10);
   assert.equal(result.messageId, "message-1");
-  assert.equal(calls.length, 3);
+  assert.equal(result.tag, INTERVIEW_TAG);
+  assert.equal(calls.length, 4);
   assert.equal(calls[0].options.headers.Version, "v3");
   assert.deepEqual(JSON.parse(calls[1].options.body), {
     locationId: "location-abs",
@@ -66,6 +71,85 @@ test("envia el enlace mediante el proveedor e instancia de Message Hub", async (
     conversationProviderId: "provider-abs",
     message: `${INTERVIEW_MESSAGE}\n\n{ WA#10 }`,
   });
+  assert.equal(calls[3].url, "https://services.example.test/contacts/contact-1/tags");
+  assert.equal(calls[3].options.method, "POST");
+  assert.equal(calls[3].options.headers.Version, "v3");
+  assert.deepEqual(JSON.parse(calls[3].options.body), {
+    tags: ["agendada"],
+  });
+});
+
+test("no etiqueta el contacto cuando falla el envio del mensaje", async () => {
+  const calls = [];
+  const fakeFetch = async (url, options) => {
+    calls.push({ url, options });
+    if (url.includes("conversationChannels/SMS")) {
+      return jsonResponse({
+        conversationChannel: {
+          SMS: [{ conversationProvider: { _id: "provider-abs", name: "Whatsapp" } }],
+        },
+      });
+    }
+    if (url.endsWith("/contacts/upsert")) {
+      return jsonResponse({ contact: { id: "contact-1" } });
+    }
+    return jsonResponse({ message: "No enviado" }, 500);
+  };
+
+  await assert.rejects(
+    () => sendInterviewLink(
+      { phone: "0991234567", instanceIndex: 10 },
+      {
+        getConfig: () => ({
+          token: "secret",
+          locationId: "location-abs",
+          baseUrl: "https://services.example.test",
+        }),
+        fetch: fakeFetch,
+      },
+    ),
+    { code: "GHL_ABS_UPSTREAM_ERROR" },
+  );
+
+  assert.equal(calls.length, 3);
+  assert.equal(calls.some(({ url }) => url.endsWith("/tags")), false);
+});
+
+test("informa cuando el mensaje salio pero fallo la etiqueta agendada", async () => {
+  const fakeFetch = async (url) => {
+    if (url.includes("conversationChannels/SMS")) {
+      return jsonResponse({
+        conversationChannel: {
+          SMS: [{ conversationProvider: { _id: "provider-abs", name: "Whatsapp" } }],
+        },
+      });
+    }
+    if (url.endsWith("/contacts/upsert")) {
+      return jsonResponse({ contact: { id: "contact-1" } });
+    }
+    if (url.endsWith("/conversations/messages")) {
+      return jsonResponse({ messageId: "message-1" });
+    }
+    return jsonResponse({ message: "No etiquetado" }, 500);
+  };
+
+  await assert.rejects(
+    () => sendInterviewLink(
+      { phone: "0991234567", instanceIndex: 10 },
+      {
+        getConfig: () => ({
+          token: "secret",
+          locationId: "location-abs",
+          baseUrl: "https://services.example.test",
+        }),
+        fetch: fakeFetch,
+      },
+    ),
+    {
+      code: "GHL_ABS_INTERVIEW_TAG_FAILED",
+      message: /fue enviado.*no se pudo agregar la etiqueta agendada/i,
+    },
+  );
 });
 
 test("compone el saludo de Steeven antes del enlace de entrevista", () => {
