@@ -57,6 +57,7 @@ const CAMPOS_ANTICIPOS = [
   "diasNoLaborables",
 ];
 const MAX_VALOR = 9999999999.99;
+const ESTADOS_NOMINA = ["NOMINA", "PENDIENTE_PAGO", "OCULTO"];
 
 const crearError = (message, statusCode = 400) => {
   const error = new Error(message);
@@ -105,6 +106,14 @@ const normalizarDiasFalta = (value) => {
     throw crearError("Los dias de falta deben ser un entero entre 0 y 30");
   }
   return dias;
+};
+
+const normalizarEstadoNomina = (value) => {
+  const estado = String(value || "").trim().toUpperCase();
+  if (!ESTADOS_NOMINA.includes(estado)) {
+    throw crearError("El estado de nomina no es valido");
+  }
+  return estado;
 };
 
 const limitesMes = ({ anio, mes }) => {
@@ -230,6 +239,9 @@ const obtenerDatosPagoUsuario = (usuario, ingreso) => {
 const serializarAjuste = (row) => {
   const value = typeof row?.toJSON === "function" ? row.toJSON() : row || {};
   return {
+    estadoNomina: ESTADOS_NOMINA.includes(value.estadoNomina)
+      ? value.estadoNomina
+      : "NOMINA",
     diasFalta: value.diasFalta == null ? 0 : Number(value.diasFalta),
     diasTrabajadosManual: value.diasTrabajadosManual == null ? null : Number(value.diasTrabajadosManual),
     sueldosExtrasManual: value.sueldosExtrasManual == null ? null : redondear(value.sueldosExtrasManual),
@@ -250,6 +262,46 @@ const serializarAjuste = (row) => {
           : redondear(value[campo]),
       ]),
     ),
+  };
+};
+
+const actualizarEstadoNomina = async (
+  { anio, mes, usuarioId: usuarioIdValue, estado },
+  actualizadoPorValue,
+) => {
+  const periodo = normalizarPeriodo({ anio, mes });
+  const usuarioId = normalizarId(usuarioIdValue, "El usuario");
+  const actualizadoPorId = normalizarId(
+    actualizadoPorValue,
+    "El usuario actualizador",
+  );
+  const estadoNomina = normalizarEstadoNomina(estado);
+
+  const usuarioExiste = await Usuario.count({ where: { id: usuarioId } });
+  if (usuarioExiste !== 1) throw crearError("El usuario no existe", 404);
+
+  await sequelize.transaction(async (transaction) => {
+    const [ajuste] = await RolCreditekAjuste.findOrCreate({
+      where: { usuarioId, ...periodo },
+      defaults: {
+        usuarioId,
+        ...periodo,
+        estadoNomina,
+        actualizadoPorId,
+      },
+      transaction,
+    });
+    await ajuste.update(
+      { estadoNomina, actualizadoPorId },
+      { transaction },
+    );
+  });
+
+  return {
+    message: "Estado de nomina actualizado correctamente",
+    usuarioId,
+    ...periodo,
+    estadoNomina,
   };
 };
 
@@ -698,10 +750,13 @@ const guardarAjustes = async ({ anio, mes, registros }, actualizadoPorValue, sol
 
 module.exports = {
   CAMPOS_MANUALES,
+  ESTADOS_NOMINA,
+  actualizarEstadoNomina,
   guardarNomina: (datos, usuarioId) => guardarAjustes(datos, usuarioId, true),
   guardarAjustes,
   normalizarPeriodo,
   normalizarDiasFalta,
+  normalizarEstadoNomina,
   normalizarValor,
   obtenerResumen,
 };

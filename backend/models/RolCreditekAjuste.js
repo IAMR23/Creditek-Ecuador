@@ -157,6 +157,14 @@ const RolCreditekAjuste = sequelize.define(
       defaultValue: 0,
       validate: { min: 0, max: 30, isInt: true },
     },
+    estadoNomina: {
+      type: DataTypes.STRING(24),
+      allowNull: false,
+      defaultValue: "NOMINA",
+      validate: {
+        isIn: [["NOMINA", "PENDIENTE_PAGO", "OCULTO"]],
+      },
+    },
     actualizadoPorId: {
       type: DataTypes.INTEGER,
       allowNull: true,

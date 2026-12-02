@@ -31,4 +31,22 @@ const guardarNomina = async (req, res) => {
   }
 };
 
-module.exports = { guardarAjustes, obtenerResumen, guardarNomina };
+const actualizarEstadoNomina = async (req, res) => {
+  try {
+    res.json(
+      await service.actualizarEstadoNomina(
+        { ...req.body, usuarioId: req.params.usuarioId },
+        req.user.id,
+      ),
+    );
+  } catch (error) {
+    responderError(res, error);
+  }
+};
+
+module.exports = {
+  actualizarEstadoNomina,
+  guardarAjustes,
+  obtenerResumen,
+  guardarNomina,
+};

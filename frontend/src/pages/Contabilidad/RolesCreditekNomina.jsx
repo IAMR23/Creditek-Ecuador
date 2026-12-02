@@ -5,10 +5,14 @@ import {
   ArrowDown,
   ArrowUp,
   FileSpreadsheet,
+  Clock3,
+  EyeOff,
+  Menu,
   RefreshCw,
   Search,
   Save,
   Star,
+  Undo2,
   X,
 } from "lucide-react";
 import Swal from "sweetalert2";
@@ -211,6 +215,9 @@ export default function RolesCreditekNomina() {
   const [cambiosDiasTrabajados, setCambiosDiasTrabajados] = useState({});
   const [personaNovedad, setPersonaNovedad] = useState(null);
   const [novedadesDisponibles, setNovedadesDisponibles] = useState(true);
+  const [tabActiva, setTabActiva] = useState("NOMINA");
+  const [menuAbierto, setMenuAbierto] = useState(null);
+  const [moviendoId, setMoviendoId] = useState(null);
   const [ordenPersonal, setOrdenPersonal] = useState({ clave: null, ids: [] });
   const claveOrden = user?.id ? `rve:nomina:orden:${user.id}` : null;
   const prioritarios = useMemo(
@@ -253,6 +260,12 @@ export default function RolesCreditekNomina() {
     window.addEventListener("beforeunload", advertir);
     return () => window.removeEventListener("beforeunload", advertir);
   }, [hayCambios]);
+
+  useEffect(() => {
+    const cerrarMenu = () => setMenuAbierto(null);
+    document.addEventListener("click", cerrarMenu);
+    return () => document.removeEventListener("click", cerrarMenu);
+  }, []);
 
   const cargar = useCallback(async ({ conservarCambios = false } = {}) => {
     setLoading(true);
@@ -317,10 +330,27 @@ export default function RolesCreditekNomina() {
     [rowsCalculadas, prioritarios],
   );
 
+  const conteosEstado = useMemo(
+    () => rowsOrdenadas.reduce(
+      (conteos, row) => {
+        const estado = row.estadoNomina || "NOMINA";
+        if (["NOMINA", "PENDIENTE_PAGO", "OCULTO"].includes(estado)) {
+          conteos[estado] += 1;
+        }
+        return conteos;
+      },
+      { NOMINA: 0, PENDIENTE_PAGO: 0, OCULTO: 0 },
+    ),
+    [rowsOrdenadas],
+  );
+
   const rowsFiltradas = useMemo(() => {
     const query = normalizarTexto(busqueda);
-    if (!query) return rowsOrdenadas;
-    return rowsOrdenadas.filter((row) =>
+    const filasDePestana = rowsOrdenadas.filter(
+      (row) => (row.estadoNomina || "NOMINA") === tabActiva,
+    );
+    if (!query) return filasDePestana;
+    return filasDePestana.filter((row) =>
       [
         row.usuarioId,
         row.cedula,
@@ -329,7 +359,7 @@ export default function RolesCreditekNomina() {
         row.fechaIngreso,
       ].some((value) => normalizarTexto(value).includes(query)),
     );
-  }, [busqueda, rowsOrdenadas]);
+  }, [busqueda, rowsOrdenadas, tabActiva]);
 
   const prioritariosVisibles = useMemo(() => {
     const presentes = new Set(rowsFiltradas.map((row) => String(row.usuarioId)));
@@ -349,6 +379,61 @@ export default function RolesCreditekNomina() {
       clave: claveOrden,
       ids: moverPrioridadNomina(actual.ids, usuarioId, desplazamiento, rowsFiltradas),
     }));
+  };
+
+  const cambiarEstadoNomina = async (row, estado) => {
+    setMenuAbierto(null);
+    if (hayCambios) {
+      await Swal.fire(
+        "Cambios sin guardar",
+        "Guarda los cambios de la nómina antes de mover u ocultar colaboradores.",
+        "warning",
+      );
+      return;
+    }
+
+    const esOcultar = estado === "OCULTO";
+    const confirmacion = await Swal.fire({
+      title: esOcultar ? `¿Ocultar a ${row.nombre}?` : estado === "PENDIENTE_PAGO"
+        ? `¿Mover a ${row.nombre} a Pendientes Pagos?`
+        : `¿Regresar a ${row.nombre} a Nómina?`,
+      text: esOcultar
+        ? "Desaparecerá de Nómina y Pendientes Pagos, pero sus datos no se eliminarán."
+        : "La fila conservará toda su información en el período seleccionado.",
+      icon: "question",
+      showCancelButton: true,
+      confirmButtonText: esOcultar ? "Ocultar" : "Confirmar",
+      cancelButtonText: "Cancelar",
+      confirmButtonColor: esOcultar ? "#be123c" : "#047857",
+    });
+    if (!confirmacion.isConfirmed) return;
+
+    setMoviendoId(row.usuarioId);
+    try {
+      const { data } = await api.patch(
+        `/api/contabilidad/roles-creditek-resumen/nomina/${row.usuarioId}/estado`,
+        { anio, mes, estado },
+      );
+      setRows((actuales) => actuales.map((item) => (
+        Number(item.usuarioId) === Number(row.usuarioId)
+          ? { ...item, estadoNomina: data.estadoNomina || estado }
+          : item
+      )));
+      await Swal.fire({
+        title: esOcultar ? "Colaborador ocultado" : "Colaborador movido",
+        icon: "success",
+        timer: 1300,
+        showConfirmButton: false,
+      });
+    } catch (error) {
+      await Swal.fire(
+        "Error",
+        error.response?.data?.message || "No se pudo actualizar la ubicación del colaborador.",
+        "error",
+      );
+    } finally {
+      setMoviendoId(null);
+    }
   };
 
   const totales = useMemo(
@@ -433,7 +518,11 @@ export default function RolesCreditekNomina() {
               <Calculator size={16} /> Contabilidad / Roles Creditek
             </p>
             <h1 className="mt-1 text-2xl font-bold text-slate-950">
-              Nomina
+              {tabActiva === "PENDIENTE_PAGO"
+                ? "Pendientes Pagos"
+                : tabActiva === "OCULTO"
+                  ? "Ocultos"
+                  : "Nómina"}
             </h1>
             <p className="mt-1 text-sm font-semibold uppercase text-slate-600">
               {periodoTexto}
@@ -496,6 +585,34 @@ export default function RolesCreditekNomina() {
             </button>
           </div>
         </header>
+
+        <nav
+          className="flex flex-wrap gap-1 border-b border-slate-300"
+          aria-label="Secciones de nómina"
+        >
+          {[
+            { id: "NOMINA", label: "Nómina", total: conteosEstado.NOMINA },
+            { id: "PENDIENTE_PAGO", label: "Pendientes Pagos", total: conteosEstado.PENDIENTE_PAGO },
+            { id: "OCULTO", label: "Ocultos", total: conteosEstado.OCULTO },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => { setTabActiva(tab.id); setBusqueda(""); setMenuAbierto(null); }}
+              aria-current={tabActiva === tab.id ? "page" : undefined}
+              className={`border-b-2 px-4 py-2.5 text-sm font-bold transition-colors ${
+                tabActiva === tab.id
+                  ? "border-emerald-700 bg-emerald-50 text-emerald-800"
+                  : "border-transparent text-slate-600 hover:border-slate-300 hover:bg-white hover:text-slate-900"
+              }`}
+            >
+              {tab.label}
+              <span className="ml-2 rounded-full bg-white px-2 py-0.5 text-xs text-slate-700 ring-1 ring-slate-200">
+                {tab.total}
+              </span>
+            </button>
+          ))}
+        </nav>
 
         <section className="overflow-hidden border border-slate-300 bg-white shadow-sm">
           <div className="flex flex-col gap-3 border-b border-slate-300 bg-slate-100 px-3 py-3 lg:flex-row lg:items-center lg:justify-between">
@@ -656,6 +773,57 @@ export default function RolesCreditekNomina() {
                           >
                             <Star size={17} fill={prioritarios.includes(String(row.usuarioId)) ? "currentColor" : "none"} />
                           </button>
+                          <div className="relative shrink-0" onClick={(event) => event.stopPropagation()}>
+                            <button
+                              type="button"
+                              onClick={() => setMenuAbierto((actual) => actual === row.usuarioId ? null : row.usuarioId)}
+                              disabled={moviendoId === row.usuarioId}
+                              aria-expanded={menuAbierto === row.usuarioId}
+                              aria-haspopup="menu"
+                              aria-label={`Acciones de ${row.nombre}`}
+                              title="Acciones"
+                              className="rounded p-1 text-slate-700 hover:bg-slate-200 disabled:opacity-50"
+                            >
+                              <Menu size={18} />
+                            </button>
+                            {menuAbierto === row.usuarioId && (
+                              <div
+                                role="menu"
+                                className="absolute left-0 top-full z-40 mt-1 w-48 overflow-hidden rounded-md border border-slate-200 bg-white py-1 text-left text-xs font-semibold normal-case text-slate-700 shadow-xl"
+                              >
+                                {tabActiva !== "PENDIENTE_PAGO" && (
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => cambiarEstadoNomina(row, "PENDIENTE_PAGO")}
+                                    className="flex w-full items-center gap-2 px-3 py-2 hover:bg-amber-50 hover:text-amber-800"
+                                  >
+                                    <Clock3 size={15} /> Pendientes Pagos
+                                  </button>
+                                )}
+                                {tabActiva !== "NOMINA" && (
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => cambiarEstadoNomina(row, "NOMINA")}
+                                    className="flex w-full items-center gap-2 px-3 py-2 hover:bg-emerald-50 hover:text-emerald-800"
+                                  >
+                                    <Undo2 size={15} /> Regresar a Nómina
+                                  </button>
+                                )}
+                                {tabActiva !== "OCULTO" && (
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => cambiarEstadoNomina(row, "OCULTO")}
+                                    className="flex w-full items-center gap-2 px-3 py-2 text-rose-700 hover:bg-rose-50"
+                                  >
+                                    <EyeOff size={15} /> Ocultar
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </div>
                           <span className="flex-1">{row.nombre}
                             <button type="button" disabled={saving || !novedadesDisponibles}
                               onClick={() => setPersonaNovedad(row)}

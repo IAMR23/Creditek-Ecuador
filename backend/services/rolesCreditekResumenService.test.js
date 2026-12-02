@@ -37,7 +37,12 @@ const Usuario = require("../models/Usuario");
 const pagosComisionesService = require("./pagosComisionesService");
 const novedadesService = require('./nominaNovedadesService');
 const { Op } = require("sequelize");
-const { guardarAjustes, guardarNomina, obtenerResumen } = require("./rolesCreditekResumenService");
+const {
+  actualizarEstadoNomina,
+  guardarAjustes,
+  guardarNomina,
+  obtenerResumen,
+} = require("./rolesCreditekResumenService");
 
 describe("rolesCreditekResumenService", () => {
   test("incluye tipos nuevos de anticipos en nomina", async () => {
@@ -45,6 +50,28 @@ describe("rolesCreditekResumenService", () => {
     EgresoCreditekEntrada.findAll.mockResolvedValue([{ usuarioId: 4, seccion: "ANTICIPOS", tipo: "T_NUEVO", valor: 18.5 }]);
     const resultado = await obtenerResumen({ anio: 2026, mes: 9 });
     expect(resultado.registros[0]).toMatchObject({ otrosCalculado: 18.5, totalAnticipos: 18.5 });
+  });
+
+  test("mueve una fila a pendientes de pago sin eliminar sus ajustes", async () => {
+    const update = jest.fn().mockResolvedValue(undefined);
+    Usuario.count.mockResolvedValue(1);
+    RolCreditekAjuste.findOrCreate.mockResolvedValue([{ update }]);
+
+    const resultado = await actualizarEstadoNomina({
+      anio: 2026,
+      mes: 12,
+      usuarioId: 4,
+      estado: "PENDIENTE_PAGO",
+    }, 7);
+
+    expect(RolCreditekAjuste.findOrCreate).toHaveBeenCalledWith(expect.objectContaining({
+      where: { usuarioId: 4, anio: 2026, mes: 12 },
+    }));
+    expect(update).toHaveBeenCalledWith(
+      { estadoNomina: "PENDIENTE_PAGO", actualizadoPorId: 7 },
+      expect.objectContaining({ transaction: { id: "tx" } }),
+    );
+    expect(resultado).toMatchObject({ usuarioId: 4, estadoNomina: "PENDIENTE_PAGO" });
   });
   test("suma cuotas de prestamos en nomina sin duplicarlas en anticipos", async () => {
     Usuario.findAll.mockResolvedValue([{ id: 4, nombre: "Prueba", activo: true }]);

@@ -16,5 +16,6 @@ router.put("/novedades/:id", novedades.actualizar);
 router.get("/", controller.obtenerResumen);
 router.put("/", controller.guardarAjustes);
 router.put("/nomina", controller.guardarNomina);
+router.patch("/nomina/:usuarioId/estado", controller.actualizarEstadoNomina);
 
 module.exports = router;

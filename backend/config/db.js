@@ -2029,6 +2029,24 @@ const ensureRolesCreditekResumenSchema = async (queryInterface, tables) => {
     },
   );
 
+  await addColumnIfMissing(
+    queryInterface,
+    "roles_creditek_ajustes",
+    "estadoNomina",
+    {
+      type: Sequelize.STRING(24),
+      allowNull: false,
+      defaultValue: "NOMINA",
+    },
+  );
+
+  await sequelize.query(`
+    UPDATE roles_creditek_ajustes
+    SET "estadoNomina" = 'NOMINA'
+    WHERE "estadoNomina" IS NULL
+       OR "estadoNomina" NOT IN ('NOMINA', 'PENDIENTE_PAGO', 'OCULTO');
+  `);
+
   await sequelize.query(`
     DO $$
     BEGIN
@@ -2048,6 +2066,15 @@ const ensureRolesCreditekResumenSchema = async (queryInterface, tables) => {
         ALTER TABLE roles_creditek_ajustes
         ADD CONSTRAINT roles_creditek_ajustes_dias_falta_rango
         CHECK ("diasFalta" BETWEEN 0 AND 30);
+      END IF;
+
+      IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'roles_creditek_ajustes_estado_nomina_check'
+      ) THEN
+        ALTER TABLE roles_creditek_ajustes
+        ADD CONSTRAINT roles_creditek_ajustes_estado_nomina_check
+        CHECK ("estadoNomina" IN ('NOMINA', 'PENDIENTE_PAGO', 'OCULTO'));
       END IF;
     END $$;
   `);
