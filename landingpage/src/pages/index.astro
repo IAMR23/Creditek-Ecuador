@@ -2,6 +2,7 @@
 import Footer from "../components/Footer.astro";
 import NavBar from "../components/NavBar.astro";
 import Banner from "../components/Banner.astro";
+import EmpresaEcuatoriana from "../components/EmpresaEcuatoriana.astro";
 import Layout from "../layouts/Layout.astro";
 import Whatsapp from "../components/Whatsapp.astro";
 import Productos from "../components/Productos.astro";
@@ -19,7 +20,7 @@ const localBusiness = {
   url: "https://www.creditek-ecuador.com/",
   logo: "https://www.creditek-ecuador.com/Creditek/logo.png",
   image: "https://www.creditek-ecuador.com/Creditek/Principal.jpeg",
-  telephone: "+59396258 1977",
+  telephone: "+593962581977",
   email: "desarrollo.organizacional@creditek-ecuador.com",
   address: {
     "@type": "PostalAddress",
@@ -47,6 +48,8 @@ const localBusiness = {
     <section id="home">
       <Banner />
     </section>
+
+    <EmpresaEcuatoriana />
 
     <Branches />
 

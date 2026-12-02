@@ -21,16 +21,25 @@ const { solid = false } = Astro.props;
 
     <!-- Menú para pantallas grandes -->
     <div
-      class="hidden xl:flex gap-6 font-bold text-white text-sm
+      class="hidden xl:flex gap-10 font-bold text-white text-sm
          text-center justify-center items-center"
     >
       <a href="/" class="nav-link">Inicio</a>
-      <a href="/celulares-a-credito/" class="nav-link">Elegir Mi Celular</a>
-      <a href="/televisores-a-credito/" class="nav-link">Elegir Mi Televisor</a>
+      <a href="/celulares-a-credito/" class="nav-link">
+        <span class="nav-link-line">Elegir Mi</span>
+        <span class="nav-link-line">Celular</span>
+      </a>
+      <a href="/televisores-a-credito/" class="nav-link">
+        <span class="nav-link-line">Elegir Mi</span>
+        <span class="nav-link-line">Televisor</span>
+      </a>
       <a href="/sucursales/" class="nav-link">Locales</a>
       <a href="/#noticias" class="nav-link">Noticias</a>
       <a href="/#quienes-somos" class="nav-link">Testimonio</a>
-      <a href="/trabaja-con-nosotros/" class="nav-link">Trabaja Con Nosotros</a>
+      <a href="/trabaja-con-nosotros/" class="nav-link">
+        <span class="nav-link-line">Trabaja Con</span>
+        <span class="nav-link-line">Nosotros</span>
+      </a>
     </div>
 
     <!-- Botón hamburguesa para móviles -->
@@ -65,12 +74,21 @@ const { solid = false } = Astro.props;
   >
     <div class="container mx-auto px-4 py-3 flex flex-col space-y-4">
       <a href="/" class="nav-link">Inicio</a>
-      <a href="/celulares-a-credito/" class="nav-link">Elegir Mi Celular</a>
-      <a href="/televisores-a-credito/" class="nav-link">Elegir Mi Televisor</a>
+      <a href="/celulares-a-credito/" class="nav-link">
+        <span class="nav-link-line">Elegir Mi</span>
+        <span class="nav-link-line">Celular</span>
+      </a>
+      <a href="/televisores-a-credito/" class="nav-link">
+        <span class="nav-link-line">Elegir Mi</span>
+        <span class="nav-link-line">Televisor</span>
+      </a>
       <a href="/sucursales/" class="nav-link">Locales</a>
       <a href="/#noticias" class="nav-link">Noticias</a>
       <a href="/#quienes-somos" class="nav-link">Testimonio</a>
-      <a href="/trabaja-con-nosotros/" class="nav-link">Trabaja Con Nosotros</a>
+      <a href="/trabaja-con-nosotros/" class="nav-link">
+        <span class="nav-link-line">Trabaja Con</span>
+        <span class="nav-link-line">Nosotros</span>
+      </a>
     </div>
   </div>
 </header>
@@ -80,6 +98,11 @@ const { solid = false } = Astro.props;
     position: relative;
     white-space: nowrap;
     transition: all 0.3s ease;
+  }
+
+  .nav-link-line {
+    display: block;
+    line-height: 1.2;
   }
 
   .nav-link:after {
