@@ -121,14 +121,8 @@ router.get(
   requirePermission("Logistica"),
   async (req, res) => {
   try {
-    const esAdministrador = (req.user.permisos || []).some(
-      (permiso) => String(permiso).trim().toLowerCase() === "administracion",
-    );
     const relaciones = await UsuarioAgencia.findAll({
-      where: {
-        activo: true,
-        ...(!esAdministrador ? { agenciaId: req.user.agenciaId } : {}),
-      },
+      where: { activo: true },
       include: [
         {
           model: Usuario,

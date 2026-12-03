@@ -20,6 +20,24 @@ const TIPOS_DOCUMENTO_REPARTIDOR = {
   "nota de venta": "Nota de Venta",
   otros: "Otros",
 };
+const CATEGORIAS_FACTURA = [
+  "INDRIVE",
+  "ENVIO_MERCADERIA",
+  "PEAJE",
+  "GASOLINA",
+  "COMIDA",
+  "MANTENIMIENTO_REPUESTOS",
+];
+const CATEGORIAS_FACTURA_POR_CLAVE = {
+  indrive: "INDRIVE",
+  enviomercaderia: "ENVIO_MERCADERIA",
+  enviodemercaderia: "ENVIO_MERCADERIA",
+  peaje: "PEAJE",
+  gasolina: "GASOLINA",
+  comida: "COMIDA",
+  mantenimientoyrepuestos: "MANTENIMIENTO_REPUESTOS",
+  mantenimientorepuestos: "MANTENIMIENTO_REPUESTOS",
+};
 const FACTURAS_UPLOAD_DIR = path.resolve(__dirname, "..", "uploads", "facturas");
 const FACTURA_IMAGE_EXTENSIONS = {
   "image/webp": ".webp",
@@ -84,6 +102,18 @@ const normalizarTipoDocumentoFoto = (value) => {
     throw crearError("Selecciona el tipo de documento: Factura, Nota de Venta u Otros");
   }
   return tipoNormalizado;
+};
+
+const normalizarCategoriaFactura = (value) => {
+  const clave = normalizarClave(value);
+  const categoria = CATEGORIAS_FACTURA_POR_CLAVE[clave] ||
+    CATEGORIAS_FACTURA.find((item) => normalizarClave(item) === clave);
+  if (!categoria) {
+    throw crearError(
+      "Selecciona una categoria: Indrive, Envio de mercaderia, Peaje, Gasolina, Comida o Mantenimiento y repuestos",
+    );
+  }
+  return categoria;
 };
 
 const normalizarId = (value) => {
@@ -458,9 +488,10 @@ const eliminarFotoLocal = async (enlaceFoto) => {
   }
 };
 
-const guardarFotoFactura = async ({ id, file, userId = null, tipo }) => {
+const guardarFotoFactura = async ({ id, file, userId = null, tipo, categoria }) => {
   const facturaId = normalizarId(id);
   const tipoDocumento = normalizarTipoDocumentoFoto(tipo);
+  const categoriaFactura = normalizarCategoriaFactura(categoria);
   const extension = validarFotoFactura(file);
   const factura = await FacturaRegistro.findByPk(facturaId);
   if (!factura) throw crearError("Factura no encontrada", 404);
@@ -476,6 +507,7 @@ const guardarFotoFactura = async ({ id, file, userId = null, tipo }) => {
     await factura.update({
       enlaceFoto,
       tipo: tipoDocumento,
+      categoria: categoriaFactura,
       ...(userId ? { cargadoPorId: userId } : {}),
       revisada: false,
       revisadaAt: null,
@@ -502,12 +534,13 @@ const eliminarFactura = async ({ id }) => {
   return { id: facturaId };
 };
 
-const crearFacturaDesdeFoto = async ({ file, userId, tipo }) => {
+const crearFacturaDesdeFoto = async ({ file, userId, tipo, categoria }) => {
   const cargadoPorId = Number(userId);
   if (!Number.isInteger(cargadoPorId) || cargadoPorId < 1) {
     throw crearError("El usuario que carga la foto no es valido", 400);
   }
   const tipoDocumento = normalizarTipoDocumentoFoto(tipo);
+  const categoriaFactura = normalizarCategoriaFactura(categoria);
   const extension = validarFotoFactura(file);
   await fs.mkdir(FACTURAS_UPLOAD_DIR, { recursive: true });
   const filename = `${crypto.randomUUID()}${extension}`;
@@ -520,6 +553,7 @@ const crearFacturaDesdeFoto = async ({ file, userId, tipo }) => {
       enlaceFoto,
       cargadoPorId,
       tipo: tipoDocumento,
+      categoria: categoriaFactura,
       departamento: "LOGISTICA",
       revisada: false,
     });
@@ -576,6 +610,10 @@ const normalizarDatosEdicion = (payload) => {
     if (!datos.departamento) throw crearError("El departamento es obligatorio");
   }
 
+  if (tieneCampo("categoria")) {
+    datos.categoria = normalizarCategoriaFactura(payload.categoria);
+  }
+
   for (const campo of CAMPOS_MONETARIOS) {
     if (!tieneCampo(campo)) continue;
     datos[campo] = normalizarMonto(payload[campo]);
@@ -612,6 +650,7 @@ const normalizarFiltros = (query = {}) => {
       "estado",
       "tipo",
       "departamento",
+      "categoria",
       "observaciones",
     ].map((field) => ({ [field]: { [Op.iLike]: `%${search}%` } }));
   }
@@ -714,8 +753,119 @@ const listar = async (query = {}) => {
   };
 };
 
+const limitesDashboardCategorias = (query = {}, ahoraValue = new Date()) => {
+  const periodo = String(query.periodo || "HOY").trim().toUpperCase();
+  const permitidos = ["HOY", "SEMANA", "ULTIMOS_7_DIAS", "MES", "ANIO", "RANGO"];
+  if (!permitidos.includes(periodo)) {
+    throw crearError("El periodo del dashboard no es valido");
+  }
+
+  const ahora = ahoraValue instanceof Date ? ahoraValue : new Date(ahoraValue);
+  if (Number.isNaN(ahora.getTime())) throw crearError("La fecha actual no es valida");
+  const ecuador = new Date(ahora.getTime() - 5 * 60 * 60 * 1000);
+  let anio = ecuador.getUTCFullYear();
+  let mes = ecuador.getUTCMonth();
+  let dia = ecuador.getUTCDate();
+  let inicio;
+  let fin;
+  const fechaEcuadorUtc = (year, month, day) => new Date(Date.UTC(year, month, day, 5));
+
+  if (periodo === "RANGO") {
+    const fechaInicio = normalizarFecha(query.fechaInicio);
+    const fechaFin = normalizarFecha(query.fechaFin);
+    if (!fechaInicio || !fechaFin) {
+      throw crearError("Selecciona una fecha inicial y final validas");
+    }
+    if (fechaInicio > fechaFin) {
+      throw crearError("La fecha inicial no puede ser posterior a la fecha final");
+    }
+    const [inicioAnio, inicioMes, inicioDia] = fechaInicio.split("-").map(Number);
+    const [finAnio, finMes, finDia] = fechaFin.split("-").map(Number);
+    inicio = fechaEcuadorUtc(inicioAnio, inicioMes - 1, inicioDia);
+    fin = fechaEcuadorUtc(finAnio, finMes - 1, finDia + 1);
+  } else if (periodo === "MES") {
+    const match = String(query.mes || "").match(/^(\d{4})-(\d{2})$/);
+    if (!match || Number(match[2]) < 1 || Number(match[2]) > 12) {
+      throw crearError("Selecciona un mes valido para el dashboard");
+    }
+    anio = Number(match[1]);
+    mes = Number(match[2]) - 1;
+    if (anio < 2000 || anio > 2100) throw crearError("El anio del mes no es valido");
+    inicio = fechaEcuadorUtc(anio, mes, 1);
+    fin = fechaEcuadorUtc(anio, mes + 1, 1);
+  } else if (periodo === "ANIO") {
+    inicio = fechaEcuadorUtc(anio, 0, 1);
+    fin = fechaEcuadorUtc(anio + 1, 0, 1);
+  } else if (periodo === "SEMANA") {
+    const diaSemana = ecuador.getUTCDay();
+    const diasDesdeLunes = (diaSemana + 6) % 7;
+    inicio = fechaEcuadorUtc(anio, mes, dia - diasDesdeLunes);
+    fin = fechaEcuadorUtc(anio, mes, dia - diasDesdeLunes + 7);
+  } else if (periodo === "ULTIMOS_7_DIAS") {
+    inicio = fechaEcuadorUtc(anio, mes, dia - 6);
+    fin = fechaEcuadorUtc(anio, mes, dia + 1);
+  } else {
+    inicio = fechaEcuadorUtc(anio, mes, dia);
+    fin = fechaEcuadorUtc(anio, mes, dia + 1);
+  }
+
+  const aFechaLocal = (date) => new Date(date.getTime() - 5 * 60 * 60 * 1000)
+    .toISOString().slice(0, 10);
+  return {
+    periodo,
+    inicio,
+    fin,
+    fechaInicio: aFechaLocal(inicio),
+    fechaFin: aFechaLocal(new Date(fin.getTime() - 1)),
+  };
+};
+
+const obtenerDashboardCategorias = async (query = {}) => {
+  const limites = limitesDashboardCategorias(query);
+  const rows = await FacturaRegistro.findAll({
+    attributes: [
+      "categoria",
+      [sequelize.fn("COUNT", sequelize.col("id")), "cantidad"],
+      [sequelize.fn("COALESCE", sequelize.fn("SUM", sequelize.col("total")), 0), "monto"],
+    ],
+    where: { createdAt: { [Op.gte]: limites.inicio, [Op.lt]: limites.fin } },
+    group: ["categoria"],
+    raw: true,
+  });
+
+  const acumulados = new Map(CATEGORIAS_FACTURA.map((categoria) => [
+    categoria,
+    { categoria, cantidad: 0, monto: 0 },
+  ]));
+  acumulados.set("SIN_CATEGORIA", {
+    categoria: "SIN_CATEGORIA",
+    cantidad: 0,
+    monto: 0,
+  });
+  rows.forEach((row) => {
+    const clave = CATEGORIAS_FACTURA.includes(row.categoria)
+      ? row.categoria
+      : "SIN_CATEGORIA";
+    const actual = acumulados.get(clave);
+    actual.cantidad += Number(row.cantidad || 0);
+    actual.monto = Number((actual.monto + Number(row.monto || 0)).toFixed(2));
+  });
+  const categorias = [...acumulados.values()];
+
+  return {
+    ok: true,
+    periodo: limites.periodo,
+    fechaInicio: limites.fechaInicio,
+    fechaFin: limites.fechaFin,
+    categorias,
+    totalFacturas: categorias.reduce((total, item) => total + item.cantidad, 0),
+    montoTotal: Number(categorias.reduce((total, item) => total + item.monto, 0).toFixed(2)),
+  };
+};
+
 module.exports = {
   FACTURA_IMAGE_EXTENSIONS,
+  CATEGORIAS_FACTURA,
   DEPARTAMENTOS,
   MAX_FACTURA_IMAGE_BYTES,
   MAX_JSON_BYTES,
@@ -728,13 +878,16 @@ module.exports = {
   extraerFacturas,
   guardarFotoFactura,
   listar,
+  limitesDashboardCategorias,
   marcarRevisada,
   normalizarFecha,
   normalizarFactura,
   normalizarDepartamento,
   normalizarFiltros,
   normalizarMonto,
+  normalizarCategoriaFactura,
   normalizarTipoDocumentoFoto,
+  obtenerDashboardCategorias,
   parsearExcel,
   validarFotoFactura,
 };

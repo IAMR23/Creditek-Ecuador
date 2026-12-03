@@ -19,6 +19,12 @@ const {
 } = require("../../utils/calcularEstadisticasVentas");
 
 const accesoAuditoria = [authenticate, requirePermission("Auditoria")];
+// Este reporte alimenta dos pantallas distintas. Cada permiso de seccion debe
+// bastar para consumir todo lo que su pantalla de Power BI necesita.
+const accesoPowerBi = [
+  authenticate,
+  requirePermission("Gerencia", "Supervisores"),
+];
 
 const uploadRoot =
   process.env.AUDITORIA_TEMP_DIR ||
@@ -229,7 +235,7 @@ router.get("/informe", async (req, res) => {
 });
 
   
-router.get("/ventas2", async (req, res) => {
+router.get("/ventas2", accesoPowerBi, async (req, res) => {
   try {
     const {
       fechaInicio,

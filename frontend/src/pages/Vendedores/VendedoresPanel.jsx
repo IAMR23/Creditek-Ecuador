@@ -83,6 +83,12 @@ function VendedorPanel() {
           icon: <MdFactCheck />,
           path: "/mis-planes-batalla",
         },
+        {
+          title: "TikTok",
+          desc: "Guarda listas de telefonos captados",
+          icon: <MdSupportAgent />,
+          path: "/vendedor/tiktok",
+        },
       ],
     },
     {

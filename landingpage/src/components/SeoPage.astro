@@ -30,6 +30,8 @@ interface Props {
   secondaryText?: string;
   secondaryHref?: string;
   hideHero?: boolean;
+  brandHero?: boolean;
+  hideHeroImage?: boolean;
   points?: ContentItem[];
   faqs?: FaqItem[];
 }
@@ -50,6 +52,8 @@ const {
   secondaryText = "Ver sucursales",
   secondaryHref = "/sucursales/",
   hideHero = false,
+  brandHero = false,
+  hideHeroImage = false,
   points = [],
   faqs = [],
 } = Astro.props;
@@ -61,8 +65,18 @@ const {
   <main class:list={[hideHero && "pt-12"]}>
     {
       !hideHero && (
-        <section class="overflow-hidden bg-gray-50 pt-32 pb-20 text-gray-900">
-          <div class="mx-auto grid max-w-7xl grid-cols-1 items-center gap-10 px-6 lg:grid-cols-[1fr_0.8fr]">
+        <section
+          class:list={[
+            "overflow-hidden pt-32 pb-20",
+            brandHero ? "brand-hero text-white" : "bg-gray-50 text-gray-900",
+          ]}
+        >
+          <div
+            class:list={[
+              "mx-auto grid max-w-7xl grid-cols-1 items-center gap-10 px-6",
+              !hideHeroImage && "lg:grid-cols-[1fr_0.8fr]",
+            ]}
+          >
             <div>
               {
                 eyebrow && (
@@ -74,7 +88,12 @@ const {
               <h1 class="max-w-4xl text-4xl font-extrabold leading-tight md:text-5xl">
                 {h1}
               </h1>
-              <p class="mt-6 max-w-2xl text-lg leading-8 text-gray-600">
+              <p
+                class:list={[
+                  "mt-6 max-w-2xl text-lg leading-8",
+                  brandHero ? "text-white/90" : "text-gray-600",
+                ]}
+              >
                 {intro}
               </p>
               <div class="mt-8 flex flex-col gap-4 sm:flex-row">
@@ -82,7 +101,7 @@ const {
                   href={ctaHref}
                   target={ctaHref.startsWith("http") ? "_blank" : undefined}
                   rel={ctaHref.startsWith("http") ? "noopener noreferrer" : undefined}
-                  class="rounded-lg bg-orange-500 px-6 py-3 text-center font-bold text-white shadow-lg transition hover:bg-orange-600"
+                  class="primary-cta"
                 >
                   {ctaText}
                 </a>
@@ -99,16 +118,20 @@ const {
               </div>
             </div>
 
-            <img
-              src={image}
-              alt={imageAlt}
-              width={imageWidth}
-              height={imageHeight}
-              loading="eager"
-              decoding="async"
-              fetchpriority="high"
-              class="h-full max-h-[420px] w-full rounded-2xl object-cover shadow-2xl"
-            />
+            {
+              !hideHeroImage && (
+                <img
+                  src={image}
+                  alt={imageAlt}
+                  width={imageWidth}
+                  height={imageHeight}
+                  loading="eager"
+                  decoding="async"
+                  fetchpriority="high"
+                  class="h-full max-h-[420px] w-full rounded-2xl object-cover shadow-2xl"
+                />
+              )
+            }
           </div>
         </section>
       )
@@ -155,3 +178,34 @@ const {
   <Whatsapp />
   <Footer />
 </Layout>
+
+<style>
+  .brand-hero {
+    background-color: #38a430;
+    background-image: linear-gradient(
+      115deg,
+      rgba(0, 0, 0, 0.66) 0%,
+      rgba(0, 0, 0, 0.38) 44%,
+      rgba(0, 0, 0, 0) 100%
+    );
+  }
+
+  .primary-cta {
+    padding: 1rem 2rem;
+    border-radius: 0 0 24px 0;
+    background: #e86f0c;
+    color: white;
+    font-size: 1.05rem;
+    font-weight: 700;
+    text-align: center;
+    text-decoration: none;
+    box-shadow: 0 10px 22px rgba(0, 0, 0, 0.2);
+    transition: background-color 0.3s ease, transform 0.3s ease, box-shadow 0.3s ease;
+  }
+
+  .primary-cta:hover {
+    background: #c95608;
+    transform: translateY(-2px);
+    box-shadow: 0 14px 26px rgba(0, 0, 0, 0.26);
+  }
+</style>

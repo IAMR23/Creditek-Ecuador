@@ -19,9 +19,11 @@ const { Op } = require("sequelize");
 const DetalleEntrega = require("../../models/DetalleEntrega");
 const { sequelize } = require("../../config/db");
 const {
-  validarEntregaEnAgencia,
   validarPropietarioEntrega,
 } = require("../../services/entregaOperacionService");
+const {
+  tieneAccesoGlobalLogistica,
+} = require("../../utils/permisosUsuario");
 
 
 exports.obtenerReporte = async ({ id, page = 1, limit = 10 }) => {
@@ -197,21 +199,10 @@ exports.obtenerEntregaPorId = async (req, res) => {
       return res.status(404).json({ ok: false, msg: "Entrega no encontrada" });
     }
 
-    const permisos = (req.user?.permisos || []).map((permiso) =>
-      String(permiso).trim().toLowerCase(),
-    );
-    const esAdministrador = permisos.includes("administracion");
-    const esLogistica = permisos.includes("logistica");
-    if (!esAdministrador && !esLogistica) {
+    if (!tieneAccesoGlobalLogistica(req)) {
       await validarPropietarioEntrega({
         entrega,
         usuarioId: req.user.id,
-      });
-    }
-    if (esLogistica && !esAdministrador) {
-      await validarEntregaEnAgencia({
-        entrega,
-        scopeAgenciaId: req.user.agenciaId,
       });
     }
 

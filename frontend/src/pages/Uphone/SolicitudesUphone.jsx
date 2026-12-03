@@ -53,6 +53,18 @@ const EMPTY_DASHBOARD = {
   estados: [],
   agencias: [],
   agenciaLider: null,
+  reporteComercial: {
+    porAgencia: [],
+    porCanal: [],
+    total: {
+      aprobadasSinVenta: 0,
+      denegadas: 0,
+      ventas: 0,
+      totalSolicitudesAprobadas: 0,
+      totalSolicitudes: 0,
+      porcentajeCierre: 0,
+    },
+  },
   vendedores: [],
   telefonos099999: {
     patron: "099999*",
@@ -101,6 +113,10 @@ const SOLICITUD_PRESETS = [
 ];
 
 const numberFormatter = new Intl.NumberFormat("es-EC");
+const percentFormatter = new Intl.NumberFormat("es-EC", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
 
 const getTodayInEcuador = () => {
   const parts = new Intl.DateTimeFormat("en-US", {
@@ -324,10 +340,53 @@ const DashboardDateFilters = ({
   </form>
 );
 
+const ReporteComercialTable = ({ titulo, filas, claveEtiqueta, etiquetaColumna, total }) => (
+  <div>
+    <h3 className="mb-3 text-sm font-bold text-slate-900">{titulo}</h3>
+    <div className="overflow-x-auto rounded-lg border border-slate-200">
+      <table className="w-full min-w-[960px] divide-y divide-slate-200 text-sm">
+        <thead className="bg-slate-50 text-left text-xs font-bold text-slate-600">
+          <tr>
+            <th className="px-4 py-3">{etiquetaColumna}</th>
+            <th className="px-4 py-3 text-right">Aprobadas sin venta</th>
+            <th className="px-4 py-3 text-right">Denegadas</th>
+            <th className="px-4 py-3 text-right">N.º ventas</th>
+            <th className="px-4 py-3 text-right">Total solicitudes aprobadas</th>
+            <th className="px-4 py-3 text-right">Total solicitudes</th>
+            <th className="px-4 py-3 text-right">% Cierre</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-slate-100">
+          {filas.map((item) => (
+            <tr key={item[claveEtiqueta]} className="hover:bg-slate-50/80">
+              <td className="px-4 py-3 font-semibold text-slate-800">{item[claveEtiqueta]}</td>
+              <td className="px-4 py-3 text-right text-slate-700">{numberFormatter.format(item.aprobadasSinVenta)}</td>
+              <td className="px-4 py-3 text-right font-semibold text-rose-700">{numberFormatter.format(item.denegadas)}</td>
+              <td className="px-4 py-3 text-right font-semibold text-sky-700">{numberFormatter.format(item.ventas)}</td>
+              <td className="px-4 py-3 text-right font-semibold text-emerald-700">{numberFormatter.format(item.totalSolicitudesAprobadas)}</td>
+              <td className="px-4 py-3 text-right font-bold text-slate-900">{numberFormatter.format(item.totalSolicitudes)}</td>
+              <td className="px-4 py-3 text-right font-bold text-teal-700">{percentFormatter.format(item.porcentajeCierre)}%</td>
+            </tr>
+          ))}
+          <tr className="bg-slate-50 font-bold text-slate-900">
+            <td className="px-4 py-3">TOTAL</td>
+            <td className="px-4 py-3 text-right">{numberFormatter.format(total.aprobadasSinVenta)}</td>
+            <td className="px-4 py-3 text-right">{numberFormatter.format(total.denegadas)}</td>
+            <td className="px-4 py-3 text-right">{numberFormatter.format(total.ventas)}</td>
+            <td className="px-4 py-3 text-right">{numberFormatter.format(total.totalSolicitudesAprobadas)}</td>
+            <td className="px-4 py-3 text-right">{numberFormatter.format(total.totalSolicitudes)}</td>
+            <td className="px-4 py-3 text-right">{percentFormatter.format(total.porcentajeCierre)}%</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+);
+
 const DashboardPanel = ({ dashboard, loading }) => {
-  const topAgencias = dashboard.agencias.slice(0, 8);
   const vendedores = dashboard.vendedores || [];
   const telefonos099999 = dashboard.telefonos099999 || EMPTY_DASHBOARD.telefonos099999;
+  const reporteComercial = dashboard.reporteComercial || EMPTY_DASHBOARD.reporteComercial;
   const total = dashboard.totalSolicitudes || 0;
 
   if (loading) {
@@ -401,6 +460,34 @@ const DashboardPanel = ({ dashboard, loading }) => {
           </div>
         </div>
       </div>
+
+      <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="mb-5 flex items-center gap-2">
+          <Building2 size={18} className="text-teal-600" />
+          <div>
+            <h2 className="text-sm font-bold text-slate-900">Reporte comercial</h2>
+            <p className="text-xs text-slate-500">
+              Piso agrupa Matriz, Caupicho y Sangolquí; Call Center corresponde a Chillogallo.
+            </p>
+          </div>
+        </div>
+        <div className="space-y-7">
+          <ReporteComercialTable
+            titulo="Por agencia"
+            filas={reporteComercial.porAgencia}
+            claveEtiqueta="agencia"
+            etiquetaColumna="Agencia"
+            total={reporteComercial.total}
+          />
+          <ReporteComercialTable
+            titulo="Por canal comercial"
+            filas={reporteComercial.porCanal}
+            claveEtiqueta="canal"
+            etiquetaColumna="Canal"
+            total={reporteComercial.total}
+          />
+        </div>
+      </section>
 
       <section className="overflow-hidden rounded-xl border border-fuchsia-200 bg-white shadow-sm">
         <div className="border-b border-fuchsia-100 bg-fuchsia-50/50 px-4 py-4">
@@ -477,7 +564,7 @@ const DashboardPanel = ({ dashboard, loading }) => {
         </div>
       </section>
 
-      <div className="grid gap-5 xl:grid-cols-[minmax(300px,0.8fr)_minmax(0,1.4fr)]">
+      <div className="grid gap-5">
         <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
           <div className="flex items-center gap-2">
             <BarChart3 size={18} className="text-teal-600" />
@@ -511,43 +598,6 @@ const DashboardPanel = ({ dashboard, loading }) => {
           </div>
         </section>
 
-        <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="flex items-center gap-2">
-            <Building2 size={18} className="text-teal-600" />
-            <div>
-              <h2 className="text-sm font-bold text-slate-900">Aprobadas y denegadas por agencia</h2>
-              <p className="text-xs text-slate-500">Comparativo de las ocho agencias con mayor volumen.</p>
-            </div>
-          </div>
-          {topAgencias.length ? (
-            <div className="mt-4 h-[330px] w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={topAgencias} margin={{ top: 10, right: 10, left: -15, bottom: 55 }}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
-                  <XAxis
-                    dataKey="agencia"
-                    angle={-25}
-                    height={75}
-                    interval={0}
-                    textAnchor="end"
-                    tick={{ fontSize: 10, fill: "#64748b" }}
-                    tickFormatter={(value) => value.length > 18 ? `${value.slice(0, 18)}…` : value}
-                  />
-                  <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "#64748b" }} />
-                  <Tooltip
-                    cursor={{ fill: "#f8fafc" }}
-                    contentStyle={{ borderRadius: 10, borderColor: "#cbd5e1", fontSize: 12 }}
-                  />
-                  <Legend wrapperStyle={{ fontSize: 12 }} />
-                  <Bar dataKey="aprobadas" name="Aprobadas" fill="#10b981" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="denegadas" name="Denegadas" fill="#f43f5e" radius={[4, 4, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          ) : (
-            <p className="py-16 text-center text-sm text-slate-500">Todavía no hay agencias para comparar.</p>
-          )}
-        </section>
       </div>
 
       <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -657,52 +707,6 @@ const DashboardPanel = ({ dashboard, loading }) => {
         </div>
       </section>
 
-      <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-        <div className="border-b border-slate-200 px-4 py-4">
-          <h2 className="text-sm font-bold text-slate-900">Detalle por agencia</h2>
-          <p className="text-xs text-slate-500">
-            Totales y cierre de cada agencia. Las concretadas continúan incluidas en aprobadas.
-          </p>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[1040px] divide-y divide-slate-200 text-sm">
-            <thead className="bg-slate-50 text-left text-xs font-bold uppercase tracking-wide text-slate-500">
-              <tr>
-                <th className="px-4 py-3">Agencia</th>
-                <th className="px-4 py-3 text-right">Solicitudes</th>
-                <th className="px-4 py-3 text-right">Aprobadas</th>
-                <th className="px-4 py-3 text-right">Concretadas</th>
-                <th className="px-4 py-3 text-right">% cierre</th>
-                <th className="px-4 py-3 text-right">Denegadas</th>
-                <th className="px-4 py-3 text-right">Invalidadas</th>
-                <th className="px-4 py-3 text-right">Otros estados</th>
-                <th className="px-4 py-3 text-right">% aprobación</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {dashboard.agencias.length ? dashboard.agencias.map((item) => (
-                <tr key={item.agencia} className="hover:bg-slate-50/80">
-                  <td className="px-4 py-3 font-semibold text-slate-800">{item.agencia}</td>
-                  <td className="px-4 py-3 text-right font-bold text-slate-900">{numberFormatter.format(item.total)}</td>
-                  <td className="px-4 py-3 text-right font-semibold text-emerald-700">{numberFormatter.format(item.aprobadas)}</td>
-                  <td className="px-4 py-3 text-right font-semibold text-sky-700">{numberFormatter.format(item.concretadas)}</td>
-                  <td className="px-4 py-3 text-right font-semibold text-slate-700">
-                    {item.aprobadas ? `${((item.concretadas / item.aprobadas) * 100).toFixed(1)}%` : "0.0%"}
-                  </td>
-                  <td className="px-4 py-3 text-right font-semibold text-rose-700">{numberFormatter.format(item.denegadas)}</td>
-                  <td className="px-4 py-3 text-right font-semibold text-orange-700">{numberFormatter.format(item.invalidadas)}</td>
-                  <td className="px-4 py-3 text-right text-slate-600">{numberFormatter.format(item.otros)}</td>
-                  <td className="px-4 py-3 text-right font-semibold text-slate-700">
-                    {item.total ? `${((item.aprobadas / item.total) * 100).toFixed(1)}%` : "0.0%"}
-                  </td>
-                </tr>
-              )) : (
-                <tr><td colSpan={9} className="px-4 py-12 text-center text-slate-500">No hay datos por agencia.</td></tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </section>
     </div>
   );
 };

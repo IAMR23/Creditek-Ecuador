@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
+  BarChart3,
+  CalendarDays,
   ClipboardPaste,
   CheckCircle2,
   Download,
@@ -22,6 +24,15 @@ import {
 } from "lucide-react";
 import imageCompression from "browser-image-compression";
 import Swal from "sweetalert2";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import { api } from "../../api/client";
 
 const API_BASE = "/api/gerencia/facturas";
@@ -29,6 +40,15 @@ const MAX_SOURCE_IMAGE_BYTES = 10 * 1024 * 1024;
 const MAX_PROCESSED_IMAGE_BYTES = 600 * 1024;
 const DEPARTAMENTOS = ["LOGISTICA", "COMERCIAL", "SISTEMAS"];
 const TIPOS_DOCUMENTO_FOTO = ["Factura", "Nota de Venta", "Otros"];
+const CATEGORIAS_FACTURA = [
+  ["INDRIVE", "Indrive"],
+  ["ENVIO_MERCADERIA", "Envío de mercadería"],
+  ["PEAJE", "Peaje"],
+  ["GASOLINA", "Gasolina"],
+  ["COMIDA", "Comida"],
+  ["MANTENIMIENTO_REPUESTOS", "Mantenimiento y repuestos"],
+];
+const ETIQUETAS_CATEGORIA = Object.fromEntries(CATEGORIAS_FACTURA);
 const crearFiltrosIniciales = () => ({
     busqueda: "",
     estado: "",
@@ -51,6 +71,7 @@ const edicionInicial = {
   observaciones: "",
   tipo: "",
   departamento: "LOGISTICA",
+  categoria: "",
 };
 
 const money = new Intl.NumberFormat("es-EC", {
@@ -139,7 +160,201 @@ const convertirCanvasABlob = (canvas) => new Promise((resolve, reject) => {
   );
 });
 
+const mesActual = () => {
+  const date = new Date();
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+};
+
+const fechaActual = () => {
+  const date = new Date();
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+};
+
+function DashboardFacturas() {
+  const [periodo, setPeriodo] = useState("HOY");
+  const [mes, setMes] = useState(mesActual);
+  const [fechaInicio, setFechaInicio] = useState(fechaActual);
+  const [fechaFin, setFechaFin] = useState(fechaActual);
+  const [dashboard, setDashboard] = useState(null);
+  const [loadingDashboard, setLoadingDashboard] = useState(true);
+  const [errorDashboard, setErrorDashboard] = useState("");
+
+  const cargarDashboard = useCallback(async () => {
+    setLoadingDashboard(true);
+    setErrorDashboard("");
+    try {
+      const { data } = await api.get(`${API_BASE}/dashboard-categorias`, {
+        params: {
+          periodo,
+          ...(periodo === "MES" ? { mes } : {}),
+          ...(periodo === "RANGO" ? { fechaInicio, fechaFin } : {}),
+        },
+      });
+      setDashboard(data);
+    } catch (error) {
+      setDashboard(null);
+      setErrorDashboard(mensajeError(error));
+    } finally {
+      setLoadingDashboard(false);
+    }
+  }, [fechaFin, fechaInicio, mes, periodo]);
+
+  useEffect(() => {
+    cargarDashboard();
+  }, [cargarDashboard]);
+
+  const categorias = (dashboard?.categorias || []).filter(
+    (item) => item.categoria !== "SIN_CATEGORIA",
+  );
+  const sinCategoria = (dashboard?.categorias || []).find(
+    (item) => item.categoria === "SIN_CATEGORIA",
+  );
+  const maximo = Math.max(1, ...categorias.map((item) => Number(item.monto || 0)));
+  const datosGrafica = categorias.map((item) => ({
+    categoria: ETIQUETAS_CATEGORIA[item.categoria] || item.categoria,
+    monto: Number(item.monto || 0),
+    cantidad: Number(item.cantidad || 0),
+  }));
+  const opcionesPeriodo = [
+    ["HOY", "Hoy"],
+    ["SEMANA", "Esta semana"],
+    ["ULTIMOS_7_DIAS", "Últimos 7 días"],
+    ["MES", "Seleccionar mes"],
+    ["ANIO", "Este año"],
+    ["RANGO", "Rango de fechas"],
+  ];
+
+  return (
+    <div className="space-y-4">
+      <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+          <div>
+            <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
+              <CalendarDays size={18} className="text-teal-700" /> Período del dashboard
+            </h2>
+            <p className="mt-1 text-xs text-slate-500">Los períodos se calculan con la fecha y hora de carga en Ecuador.</p>
+          </div>
+          <button type="button" onClick={cargarDashboard} disabled={loadingDashboard} className="inline-flex h-9 items-center justify-center gap-2 rounded-md border border-slate-300 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+            <RefreshCw size={15} className={loadingDashboard ? "animate-spin" : ""} /> Actualizar
+          </button>
+        </div>
+        <div className="mt-4 flex flex-wrap gap-2">
+          {opcionesPeriodo.map(([value, label]) => (
+            <button key={value} type="button" onClick={() => setPeriodo(value)} className={`h-9 rounded-md border px-3 text-xs font-bold ${periodo === value ? "border-teal-700 bg-teal-700 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"}`}>
+              {label}
+            </button>
+          ))}
+          {periodo === "MES" && (
+            <input type="month" value={mes} onChange={(event) => setMes(event.target.value)} className="h-9 rounded-md border border-teal-300 bg-white px-3 text-xs font-semibold text-slate-800 outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-100" aria-label="Mes del dashboard" />
+          )}
+          {periodo === "RANGO" && (
+            <div className="flex flex-wrap items-center gap-2 rounded-md border border-teal-200 bg-teal-50 px-2 py-1">
+              <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
+                Desde
+                <input type="date" value={fechaInicio} max={fechaFin} onChange={(event) => setFechaInicio(event.target.value)} className="h-8 rounded border border-slate-300 bg-white px-2 outline-none focus:border-teal-600" />
+              </label>
+              <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
+                Hasta
+                <input type="date" value={fechaFin} min={fechaInicio} onChange={(event) => setFechaFin(event.target.value)} className="h-8 rounded border border-slate-300 bg-white px-2 outline-none focus:border-teal-600" />
+              </label>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {errorDashboard ? (
+        <section className="rounded-xl border border-red-200 bg-red-50 p-5 text-sm text-red-800">
+          <p className="font-bold">No se pudo cargar el dashboard</p>
+          <p className="mt-1">{errorDashboard}</p>
+        </section>
+      ) : loadingDashboard && !dashboard ? (
+        <section className="flex min-h-64 items-center justify-center rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-500 shadow-sm">
+          <RefreshCw size={18} className="mr-2 animate-spin" /> Calculando montos...
+        </section>
+      ) : (
+        <>
+          <section className="grid gap-3 sm:grid-cols-3">
+            <div className="rounded-xl border border-teal-200 bg-teal-700 p-5 text-white shadow-sm">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-teal-100">Monto total</p>
+              <p className="mt-2 text-3xl font-black">{formatoMonto(dashboard?.montoTotal || 0)}</p>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Facturas</p>
+              <p className="mt-2 text-3xl font-black text-slate-950">{dashboard?.totalFacturas || 0}</p>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Rango consultado</p>
+              <p className="mt-2 text-sm font-extrabold text-slate-900">{dashboard?.fechaInicio} — {dashboard?.fechaFin}</p>
+            </div>
+          </section>
+
+          <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <h2 className="flex items-center gap-2 text-base font-bold text-slate-900"><BarChart3 size={19} className="text-teal-700" /> Monto por categoría</h2>
+            <div className="mt-4 h-[360px] w-full rounded-lg border border-slate-100 bg-slate-50/60 p-2 sm:p-4">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={datosGrafica} margin={{ top: 12, right: 12, left: 4, bottom: 72 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#cbd5e1" vertical={false} />
+                  <XAxis
+                    dataKey="categoria"
+                    interval={0}
+                    angle={-28}
+                    textAnchor="end"
+                    height={86}
+                    tick={{ fill: "#475569", fontSize: 11 }}
+                  />
+                  <YAxis
+                    tick={{ fill: "#64748b", fontSize: 11 }}
+                    tickFormatter={(value) => `$${Number(value).toLocaleString("es-EC", { maximumFractionDigits: 0 })}`}
+                    width={72}
+                  />
+                  <Tooltip
+                    cursor={{ fill: "#ccfbf1", opacity: 0.55 }}
+                    formatter={(value, name, item) => [
+                      formatoMonto(value),
+                      `Monto · ${item?.payload?.cantidad || 0} factura(s)`,
+                    ]}
+                    labelStyle={{ color: "#0f172a", fontWeight: 700 }}
+                    contentStyle={{ borderRadius: 8, borderColor: "#99f6e4" }}
+                  />
+                  <Bar dataKey="monto" name="Monto" fill="#0f766e" radius={[6, 6, 0, 0]} maxBarSize={72} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+            <div className="mt-4 grid gap-3 lg:grid-cols-2">
+              {categorias.map((item) => {
+                const porcentaje = Math.max(0, Math.min(100, (Number(item.monto || 0) / maximo) * 100));
+                return (
+                  <article key={item.categoria} className="rounded-lg border border-slate-200 p-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="text-sm font-bold text-slate-900">{ETIQUETAS_CATEGORIA[item.categoria] || item.categoria}</p>
+                        <p className="mt-1 text-xs text-slate-500">{item.cantidad} factura(s)</p>
+                      </div>
+                      <p className="text-lg font-black text-teal-800">{formatoMonto(item.monto)}</p>
+                    </div>
+                    <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-100">
+                      <div className="h-full rounded-full bg-teal-600 transition-all" style={{ width: `${porcentaje}%` }} />
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+
+          {Number(sinCategoria?.cantidad || 0) > 0 && (
+            <section className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-900 shadow-sm">
+              <p className="font-bold">Facturas sin categoría: {sinCategoria.cantidad}</p>
+              <p className="mt-1 text-sm">Monto: {formatoMonto(sinCategoria.monto)}. Puedes categorizarlas desde la pestaña Listado usando Editar.</p>
+            </section>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 export default function Facturas() {
+  const [tabActiva, setTabActiva] = useState("LISTADO");
   const [facturas, setFacturas] = useState([]);
   const [resumen, setResumen] = useState({ cantidad: 0, subtotal: 0, iva: 0, total: 0 });
   const [catalogos, setCatalogos] = useState({ estados: [], tipos: [], formasPago: [], departamentos: DEPARTAMENTOS });
@@ -158,6 +373,7 @@ export default function Facturas() {
   const [modoFoto, setModoFoto] = useState("archivo");
   const [fotoArchivo, setFotoArchivo] = useState(null);
   const [tipoDocumentoFoto, setTipoDocumentoFoto] = useState("");
+  const [categoriaFoto, setCategoriaFoto] = useState("");
   const [fotoVista, setFotoVista] = useState(null);
   const [zoomFoto, setZoomFoto] = useState(1);
   const [rotacionFoto, setRotacionFoto] = useState(0);
@@ -325,6 +541,14 @@ export default function Facturas() {
       );
       return;
     }
+    if (!categoriaFoto) {
+      await Swal.fire(
+        "Selecciona la categoría",
+        "Indica a qué categoría pertenece esta factura.",
+        "warning",
+      );
+      return;
+    }
     if (!file) return;
     if (!(["image/jpeg", "image/png", "image/webp"].includes(file.type))) {
       await Swal.fire("Formato no válido", "Selecciona una imagen JPG, PNG o WEBP.", "info");
@@ -356,6 +580,7 @@ export default function Facturas() {
       const formData = new FormData();
       formData.append("foto", lightweightFile);
       formData.append("tipo", tipoDocumentoFoto);
+      formData.append("categoria", categoriaFoto);
       const { data } = await api.post(`${API_BASE}/${facturaId}/foto`, formData, {
         headers: { "Content-Type": "multipart/form-data" },
       });
@@ -367,6 +592,7 @@ export default function Facturas() {
       setFotoFactura(null);
       setFotoArchivo(null);
       setTipoDocumentoFoto("");
+      setCategoriaFoto("");
       await Swal.fire({
         title: "Foto guardada",
         text: `Imagen optimizada a ${(lightweightFile.size / 1024).toFixed(0)} KB.`,
@@ -386,6 +612,7 @@ export default function Facturas() {
     setModoFoto("archivo");
     setFotoArchivo(null);
     setTipoDocumentoFoto("");
+    setCategoriaFoto(factura.categoria || "");
   };
 
   const verFoto = async (factura) => {
@@ -394,6 +621,7 @@ export default function Facturas() {
     setFotoVista({
       id: factura.id,
       tipo: factura.tipo,
+      categoria: factura.categoria,
       enlaceFoto: factura.enlaceFoto,
       url: resolverEnlaceFoto(factura.enlaceFoto),
       titulo: factura.numeroFactura ? `Factura ${factura.numeroFactura}` : `Factura #${factura.id}`,
@@ -440,6 +668,23 @@ export default function Facturas() {
       });
       if (!seleccion.isConfirmed) return;
       tipoDocumento = seleccion.value;
+    }
+
+    let categoria = fotoVista.categoria || "";
+    if (!categoria) {
+      const seleccion = await Swal.fire({
+        title: "Selecciona la categoría",
+        text: "Es obligatoria para guardar la foto girada.",
+        input: "select",
+        inputOptions: Object.fromEntries(CATEGORIAS_FACTURA),
+        inputPlaceholder: "Selecciona una categoría",
+        showCancelButton: true,
+        confirmButtonText: "Continuar",
+        cancelButtonText: "Cancelar",
+        inputValidator: (value) => value ? undefined : "Selecciona la categoría.",
+      });
+      if (!seleccion.isConfirmed) return;
+      categoria = seleccion.value;
     }
 
     setGuardandoRotacion(true);
@@ -489,6 +734,7 @@ export default function Facturas() {
         { type: "image/webp" },
       ));
       formData.append("tipo", tipoDocumento);
+      formData.append("categoria", categoria);
       const { data } = await api.post(`${API_BASE}/${fotoVista.id}/foto`, formData, {
         headers: { "Content-Type": "multipart/form-data" },
       });
@@ -498,6 +744,7 @@ export default function Facturas() {
       setFotoVista((actual) => ({
         ...actual,
         tipo: data.factura.tipo,
+        categoria: data.factura.categoria,
         enlaceFoto: data.factura.enlaceFoto,
         url: resolverEnlaceFoto(data.factura.enlaceFoto),
       }));
@@ -522,6 +769,7 @@ export default function Facturas() {
     setFotoFactura(null);
     setFotoArchivo(null);
     setTipoDocumentoFoto("");
+    setCategoriaFoto("");
   };
 
   const recibirImagenPegada = (event) => {
@@ -556,6 +804,7 @@ export default function Facturas() {
       observaciones: factura.observaciones || "",
       tipo: factura.tipo || "",
       departamento: factura.departamento || "LOGISTICA",
+      categoria: factura.categoria || "",
     });
   };
 
@@ -643,7 +892,7 @@ export default function Facturas() {
               </p>
             </div>
           </div>
-          <div className="flex flex-wrap gap-2">
+          {tabActiva === "LISTADO" && <div className="flex flex-wrap gap-2">
             <button
               type="button"
               onClick={() => cargar({ page: paginacion.page })}
@@ -658,8 +907,18 @@ export default function Facturas() {
             >
               <Upload size={15} /> Cargar JSON
             </button>
-          </div>
+          </div>}
         </header>
+
+        <nav className="flex gap-1 border-b border-slate-300" aria-label="Secciones de facturas">
+          {[["LISTADO", "Listado"], ["DASHBOARD", "Dashboard"]].map(([value, label]) => (
+            <button key={value} type="button" onClick={() => setTabActiva(value)} aria-current={tabActiva === value ? "page" : undefined} className={`border-b-2 px-5 py-3 text-sm font-bold ${tabActiva === value ? "border-teal-700 bg-white text-teal-800" : "border-transparent text-slate-600 hover:border-slate-300 hover:bg-white"}`}>
+              {label}
+            </button>
+          ))}
+        </nav>
+
+        {tabActiva === "LISTADO" ? <>
 
         <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {[
@@ -736,7 +995,7 @@ export default function Facturas() {
                     {[
                       "ID", "Fecha de factura", "Fecha y hora de carga", "Usuario que subio", "Proveedor", "RUC / Cédula",
                       "N.º de factura", "Subtotal", "IVA", "Total", "Forma de pago", "Estado",
-                      "Departamento", "Foto / nota de venta", "Revision", "Observaciones", "Tipo", "Acciones",
+                      "Departamento", "Categoría", "Foto / nota de venta", "Revision", "Observaciones", "Tipo", "Acciones",
                     ].map((label) => <th key={label} className="whitespace-nowrap px-3 py-3">{label}</th>)}
                   </tr>
                 </thead>
@@ -756,6 +1015,7 @@ export default function Facturas() {
                       <td className="px-3 py-3">{factura.formaPago}</td>
                       <td className="px-3 py-3"><span className="inline-flex rounded-full bg-blue-100 px-2 py-1 text-[10px] font-bold text-blue-700">{factura.estado}</span></td>
                       <td className="px-3 py-3"><span className="inline-flex rounded-full bg-amber-100 px-2 py-1 text-[10px] font-bold text-amber-800">{factura.departamento || "LOGISTICA"}</span></td>
+                      <td className="px-3 py-3"><span className="inline-flex rounded-full bg-violet-100 px-2 py-1 text-[10px] font-bold text-violet-800">{ETIQUETAS_CATEGORIA[factura.categoria] || "Sin categoría"}</span></td>
                       <td className="px-3 py-3">
                         <div className="flex items-center gap-2 whitespace-nowrap">
                           {factura.enlaceFoto ? (
@@ -831,6 +1091,7 @@ export default function Facturas() {
             </div>
           )}
         </section>
+        </> : <DashboardFacturas />}
       </div>
 
       {modalCarga && (
@@ -978,6 +1239,23 @@ export default function Facturas() {
                 <p className="mt-1 text-[11px] text-slate-500">Obligatorio para guardar la foto.</p>
               </div>
 
+              <div>
+                <label htmlFor="categoria-factura-foto" className="mb-1.5 block text-xs font-bold text-slate-800">
+                  Categoría <span className="text-red-600">*</span>
+                </label>
+                <select
+                  id="categoria-factura-foto"
+                  value={categoriaFoto}
+                  disabled={fotoSubiendoId !== null}
+                  onChange={(event) => setCategoriaFoto(event.target.value)}
+                  className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-100 disabled:bg-slate-100"
+                  required
+                >
+                  <option value="">Selecciona una categoría</option>
+                  {CATEGORIAS_FACTURA.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </div>
+
               <div className="grid grid-cols-2 rounded-lg bg-slate-100 p-1 text-xs font-semibold">
                 <button type="button" onClick={() => { setModoFoto("archivo"); setFotoArchivo(null); }} className={`inline-flex items-center justify-center gap-2 rounded-md px-3 py-2 ${modoFoto === "archivo" ? "bg-white text-teal-700 shadow-sm" : "text-slate-600"}`}>
                   <ImageUp size={14} /> Subir foto
@@ -1026,12 +1304,12 @@ export default function Facturas() {
               <button type="button" disabled={fotoSubiendoId !== null} onClick={cerrarFoto} className="h-9 rounded-md border border-slate-300 px-3 text-xs font-semibold disabled:opacity-50">Cancelar</button>
               <button
                 type="button"
-                disabled={!fotoArchivo || !tipoDocumentoFoto || fotoSubiendoId !== null}
+                disabled={!fotoArchivo || !tipoDocumentoFoto || !categoriaFoto || fotoSubiendoId !== null}
                 onClick={() => cargarFotoFactura(fotoFactura.id, fotoArchivo)}
                 className="inline-flex h-9 items-center gap-2 rounded-md bg-teal-700 px-3 text-xs font-semibold text-white disabled:opacity-50"
               >
                 {fotoSubiendoId !== null ? <RefreshCw size={15} className="animate-spin" /> : <Save size={15} />}
-                {fotoSubiendoId !== null ? "Optimizando..." : tipoDocumentoFoto ? "Guardar foto" : "Selecciona el tipo"}
+                {fotoSubiendoId !== null ? "Optimizando..." : tipoDocumentoFoto && categoriaFoto ? "Guardar foto" : "Completa tipo y categoría"}
               </button>
             </div>
           </div>
@@ -1180,6 +1458,19 @@ export default function Facturas() {
                     className="h-10 rounded-md border border-slate-300 bg-white px-3 text-sm font-normal outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-100"
                   >
                     {catalogos.departamentos.map((value) => <option key={value} value={value}>{value}</option>)}
+                  </select>
+                </label>
+                <label className="grid gap-1.5 text-xs font-semibold text-slate-700">
+                  Categoría
+                  <select
+                    value={edicion.categoria}
+                    onChange={(event) => actualizarCampoEdicion("categoria", event.target.value)}
+                    disabled={guardandoEdicion}
+                    required
+                    className="h-10 rounded-md border border-slate-300 bg-white px-3 text-sm font-normal outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-100"
+                  >
+                    <option value="">Selecciona una categoría</option>
+                    {CATEGORIAS_FACTURA.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                   </select>
                 </label>
                 <label className="grid gap-1.5 text-xs font-semibold text-slate-700 sm:col-span-2">

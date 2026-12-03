@@ -32,6 +32,11 @@ describe("ghlBroadcastService", () => {
       .toEqual([7, 7, 6, 6, 6]);
   });
 
+  test("bloquea la instancia 10 para las difusiones", () => {
+    expect(() => service.normalizeInstanceIndexes([1, 10]))
+      .toThrow(expect.objectContaining({ code: "GHL_BROADCAST_INSTANCE_DISABLED" }));
+  });
+
   test("rechaza etiquetas WA manuales dentro del mensaje", () => {
     expect(() => service.validateMessage("Hola { WA#4 }")).toThrow(
       expect.objectContaining({ code: "GHL_BROADCAST_INSTANCE_MARKER_NOT_ALLOWED" }),
@@ -118,6 +123,21 @@ describe("ghlBroadcastService", () => {
       { _id: "current", name: "Whatsapp", type: "SMS" },
     ]);
     expect(provider).toMatchObject({ _id: "current", name: "Whatsapp" });
+  });
+
+  test("publica diez instancias y marca la decima como no disponible", async () => {
+    const status = await service.getMessageHubStatus({
+      getGhlConfig: () => ({ locationId: "location" }),
+      createGhlClient: () => ({ client: true }),
+      requestGhl: jest.fn().mockResolvedValue({
+        conversationChannel: {
+          SMS: [{ conversationProvider: { _id: "current", name: "Whatsapp" } }],
+        },
+      }),
+    });
+
+    expect(status.instanceSlots).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(status.disabledInstanceSlots).toEqual([10]);
   });
 
   test("lista contactos paginados sin exponer campos personalizados", async () => {

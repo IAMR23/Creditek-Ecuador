@@ -209,6 +209,7 @@ connectDB()
     app.use("/admin/metas-comerciales", require("./routes/Admin/adminRoutes"));
     app.use("/admin/ventastotales", require("./routes/Admin/ventastotales"));
     app.use("/vendedor", require("./routes/Vendedor/VendedorRoute"));
+    app.use("/api/vendedor/tiktok", require("./routes/Vendedor/tiktokRoutes"));
     app.use("/entregas", require("./routes/entregaRoutes"));
     app.use("/detalle-entrega", require("./routes/detalleEntregaRoutes"));
     app.use("/entrega-obsequios", require("./routes/entregaObsequioRoutes"));
@@ -227,6 +228,7 @@ connectDB()
     app.use("/api/contabilidad/reportes-caja", require("./routes/Contabilidad/reportesCajaRoutes"));
     app.use("/api/contabilidad/reportes-caja-ventas", require("./routes/Contabilidad/reportesCajaVentasRoutes"));
     app.use("/api/contabilidad/control-financiero", require("./routes/Contabilidad/controlFinancieroRoutes"));
+    app.use("/api/contabilidad/ventas", require("./routes/Contabilidad/ventasRoutes"));
     app.use("/api/contabilidad/nomina", require("./routes/Contabilidad/nominaRoutes"));
     app.use("/api/contabilidad/roles-pago", require("./routes/Contabilidad/rolesPagoRoutes"));
     app.use("/api/contabilidad/roles-pago-juniors", require("./routes/Contabilidad/rolesPagoJuniorsRoutes"));

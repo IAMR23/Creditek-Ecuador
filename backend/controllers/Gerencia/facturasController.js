@@ -61,6 +61,7 @@ const cargarFoto = async (req, res) => {
       file: req.file,
       userId: req.user.id,
       tipo: req.body?.tipo,
+      categoria: req.body?.categoria,
     });
     return res.json({
       ok: true,
@@ -87,6 +88,14 @@ const marcarRevisada = async (req, res) => {
 const listar = async (req, res) => {
   try {
     return res.json(await facturasService.listar(req.query));
+  } catch (error) {
+    return responderError(res, error);
+  }
+};
+
+const obtenerDashboardCategorias = async (req, res) => {
+  try {
+    return res.json(await facturasService.obtenerDashboardCategorias(req.query));
   } catch (error) {
     return responderError(res, error);
   }
@@ -120,4 +129,14 @@ const eliminar = async (req, res) => {
   }
 };
 
-module.exports = { actualizar, cargarExcel, cargarFoto, cargarJson, cargarJsonTexto, eliminar, listar, marcarRevisada };
+module.exports = {
+  actualizar,
+  cargarExcel,
+  cargarFoto,
+  cargarJson,
+  cargarJsonTexto,
+  eliminar,
+  listar,
+  marcarRevisada,
+  obtenerDashboardCategorias,
+};

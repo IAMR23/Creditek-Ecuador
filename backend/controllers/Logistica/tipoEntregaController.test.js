@@ -23,6 +23,9 @@ jest.mock("../../services/entregaOperacionService", () => ({
 
 const Entrega = require("../../models/Entrega");
 const EntregaEvento = require("../../models/EntregaEvento");
+const {
+  validarEntregaEnAgencia,
+} = require("../../services/entregaOperacionService");
 const { actualizarTipoEntrega } = require("./tipoEntregaController");
 
 const crearRespuesta = () => {
@@ -50,13 +53,18 @@ describe("actualizarTipoEntrega", () => {
     const req = {
       params: { id: "15" },
       body: { tipoEntrega, expectedVersion: 2, idempotencyKey: `tipo-${tipoEntrega}` },
-      user: { id: 8 },
+      user: { id: 8, agenciaId: 1, permisos: ["Logistica"] },
       get: jest.fn(),
     };
     const res = crearRespuesta();
 
     await actualizarTipoEntrega(req, res);
 
+    expect(validarEntregaEnAgencia).toHaveBeenCalledWith({
+      entrega: registro,
+      scopeAgenciaId: null,
+      transaction: mockTransaction,
+    });
     expect(registro.update).toHaveBeenCalledWith(
       { tipoEntrega, version: 3 },
       { transaction: mockTransaction },

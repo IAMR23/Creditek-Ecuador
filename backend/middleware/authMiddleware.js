@@ -1,5 +1,8 @@
 const jwt = require("jsonwebtoken");
+const { Op } = require("sequelize");
 const UsuarioAgencia = require("../models/UsuarioAgencia");
+const UsuarioPermiso = require("../models/UsuarioPermiso");
+const Permiso = require("../models/Permiso");
 const { JWT_SECRET } = require("../utils/tokenConfig");
 
 const normalize = (value) =>
@@ -8,6 +11,38 @@ const normalize = (value) =>
     .replace(/[\u0300-\u036f]/g, "")
     .trim()
     .toLowerCase();
+
+const getPermisosVigentes = async (usuarioId) => {
+  const ahora = new Date();
+  const asignaciones = await UsuarioPermiso.findAll({
+    where: {
+      usuarioId,
+      activo: true,
+      [Op.and]: [
+        {
+          [Op.or]: [
+            { fechaInicio: null },
+            { fechaInicio: { [Op.lte]: ahora } },
+          ],
+        },
+        {
+          [Op.or]: [{ fechaFin: null }, { fechaFin: { [Op.gt]: ahora } }],
+        },
+      ],
+    },
+    include: [
+      {
+        model: Permiso,
+        as: "permiso",
+        attributes: ["nombre"],
+      },
+    ],
+  });
+
+  return asignaciones
+    .map((asignacion) => asignacion.permiso?.nombre)
+    .filter(Boolean);
+};
 
 const authenticate = async (req, res, next) => {
   try {
@@ -80,12 +115,14 @@ const authenticate = async (req, res, next) => {
       agenciaId = relacion?.agenciaId || agenciaId;
     }
 
+    const permisosVigentes = await getPermisosVigentes(decoded.usuario.id);
+
     req.user = {
       id: decoded.usuario.id,
       agenciaId,
       usuarioAgenciaId,
       rol: decoded.usuario.rol?.nombre,
-      permisos: decoded.usuario.permisosAsignados || [],
+      permisos: permisosVigentes,
     };
 
     if (!req.user.agenciaId || !req.user.usuarioAgenciaId) {

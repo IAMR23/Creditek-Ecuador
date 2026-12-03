@@ -1,9 +1,15 @@
 const express = require("express");
 const request = require("supertest");
 
+const mockAuthenticatedUser = {
+  id: 1,
+  agenciaId: 7,
+  permisos: ["Administracion"],
+};
+
 jest.mock("../middleware/authMiddleware", () => ({
   authenticate: (req, _res, next) => {
-    req.user = { id: 1, permisos: ["Administracion"] };
+    req.user = { ...mockAuthenticatedUser };
     next();
   },
   requirePermission: () => (_req, _res, next) => next(),
@@ -25,9 +31,17 @@ jest.mock("../models/Agencia", () => ({}));
 jest.mock("../models/Rol", () => ({}));
 
 const UsuarioPermiso = require("../models/UsuarioPermiso");
+const UsuarioAgencia = require("../models/UsuarioAgencia");
 const routes = require("./usuarioPermisoRoutes");
 
 describe("actualizacion de permisos en tiempo real", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockAuthenticatedUser.id = 1;
+    mockAuthenticatedUser.agenciaId = 7;
+    mockAuthenticatedUser.permisos = ["Administracion"];
+  });
+
   test("notifica solo a la sala del usuario afectado despues de guardar", async () => {
     const emit = jest.fn();
     const to = jest.fn(() => ({ emit }));
@@ -46,6 +60,24 @@ describe("actualizacion de permisos en tiempo real", () => {
     expect(emit).toHaveBeenCalledWith(
       "permisos-actualizados",
       expect.objectContaining({ actualizadoAt: expect.any(String) }),
+    );
+  });
+
+  test("Logistica obtiene repartidores de todas las agencias", async () => {
+    mockAuthenticatedUser.permisos = ["Logistica"];
+    UsuarioAgencia.findAll.mockResolvedValue([]);
+    const app = express();
+    app.use("/api/usuario-permisos", routes);
+
+    await request(app)
+      .get("/api/usuario-permisos/usuarios-repartidores")
+      .expect(200, []);
+
+    expect(UsuarioAgencia.findAll).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { activo: true } }),
+    );
+    expect(UsuarioAgencia.findAll.mock.calls[0][0].where).not.toHaveProperty(
+      "agenciaId",
     );
   });
 });

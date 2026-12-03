@@ -7,6 +7,14 @@ import { api } from "../../api/client";
 const MAX_SOURCE_IMAGE_BYTES = 10 * 1024 * 1024;
 const MAX_PROCESSED_IMAGE_BYTES = 600 * 1024;
 const TIPOS_DOCUMENTO = ["Factura", "Nota de Venta", "Otros"];
+const CATEGORIAS_FACTURA = [
+  ["INDRIVE", "Indrive"],
+  ["ENVIO_MERCADERIA", "Envío de mercadería"],
+  ["PEAJE", "Peaje"],
+  ["GASOLINA", "Gasolina"],
+  ["COMIDA", "Comida"],
+  ["MANTENIMIENTO_REPUESTOS", "Mantenimiento y repuestos"],
+];
 
 const mensajeError = (error) =>
   error.response?.data?.message || error.message || "No se pudo cargar la foto.";
@@ -14,6 +22,7 @@ const mensajeError = (error) =>
 export default function SubirFactura() {
   const [foto, setFoto] = useState(null);
   const [tipoDocumento, setTipoDocumento] = useState("");
+  const [categoria, setCategoria] = useState("");
   const [subiendo, setSubiendo] = useState(false);
   const archivoRef = useRef(null);
   const camaraRef = useRef(null);
@@ -45,6 +54,14 @@ export default function SubirFactura() {
       );
       return;
     }
+    if (!categoria) {
+      await Swal.fire(
+        "Selecciona la categoría",
+        "Indica a qué categoría pertenece este gasto.",
+        "warning",
+      );
+      return;
+    }
     if (!foto || subiendo) return;
     setSubiendo(true);
     try {
@@ -65,11 +82,13 @@ export default function SubirFactura() {
         new File([processed], `factura-${Date.now()}.webp`, { type: "image/webp" }),
       );
       formData.append("tipo", tipoDocumento);
+      formData.append("categoria", categoria);
       const { data } = await api.post("/api/repartidor/facturas", formData, {
         headers: { "Content-Type": "multipart/form-data" },
       });
       setFoto(null);
       setTipoDocumento("");
+      setCategoria("");
       await Swal.fire({
         title: "Factura enviada",
         text: `${data.message} La fecha y hora se registraron automaticamente.`,
@@ -115,6 +134,23 @@ export default function SubirFactura() {
             </select>
             <p className="mt-1.5 text-xs text-slate-500">Este campo es obligatorio para guardar la foto.</p>
           </div>
+          <div className="mb-5">
+            <label htmlFor="categoria-factura" className="mb-2 block text-sm font-bold text-slate-800">
+              Categoría <span className="text-red-600">*</span>
+            </label>
+            <select
+              id="categoria-factura"
+              value={categoria}
+              disabled={subiendo}
+              onChange={(event) => setCategoria(event.target.value)}
+              className="h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-slate-900 outline-none transition focus:border-green-600 focus:ring-2 focus:ring-green-100 disabled:bg-slate-100"
+              required
+            >
+              <option value="">Selecciona una categoría</option>
+              {CATEGORIAS_FACTURA.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+            <p className="mt-1.5 text-xs text-slate-500">Mantenimiento y repuestos se registra como una sola categoría.</p>
+          </div>
           {!preview ? (
             <div className="grid gap-3 sm:grid-cols-2">
               <button type="button" onClick={() => camaraRef.current?.click()} className="flex min-h-40 flex-col items-center justify-center rounded-xl border-2 border-dashed border-green-300 bg-green-50 p-5 text-green-800 hover:bg-green-100">
@@ -139,9 +175,9 @@ export default function SubirFactura() {
               <div className="flex items-center gap-2 rounded-lg bg-green-50 p-3 text-sm text-green-800">
                 <CheckCircle2 size={18} /> Foto lista para enviar
               </div>
-              <button type="button" disabled={subiendo || !tipoDocumento} onClick={subir} className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-green-700 px-4 font-bold text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-60">
+              <button type="button" disabled={subiendo || !tipoDocumento || !categoria} onClick={subir} className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-green-700 px-4 font-bold text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-60">
                 {subiendo ? <RefreshCw size={19} className="animate-spin" /> : <ImageUp size={19} />}
-                {subiendo ? "Optimizando y enviando..." : tipoDocumento ? "Guardar foto" : "Selecciona el tipo para guardar"}
+                {subiendo ? "Optimizando y enviando..." : tipoDocumento && categoria ? "Guardar foto" : "Completa tipo y categoría"}
               </button>
             </div>
           )}

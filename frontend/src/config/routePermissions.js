@@ -61,6 +61,7 @@ export const ROUTE_PERMISSIONS = {
   "/ghl/horarios-flujo": "Sistemas",
   "/ghl/workflows-programados": "Sistemas",
   "/ghl/difusiones": "Sistemas",
+  "/ghl/tiktok": "Sistemas",
   "/uphone/solicitudes": "Jefes Comerciales",
   "/metas-comerciales": "Gerencia",
   "/costo-venta-marketing": "Gerencia",
@@ -119,6 +120,7 @@ export const ROUTE_PERMISSIONS = {
   "/contabilidad/sanciones-ventas": "Administracion",
   "/contabilidad/extraccion-reportes-caja": "Contabilidad",
   "/contabilidad/control-financiero": "Contabilidad",
+  "/contabilidad/ventas": "Contabilidad",
 
   "/entregas-auditoria": "Auditoria",
   "/ventas-auditoria": "Auditoria",
@@ -157,6 +159,7 @@ export const ROUTE_PERMISSIONS = {
 
   "/vendedor-panel": VENDEDOR_PERMISSION,
   "/vendedor/stock-por-agencias": VENDEDOR_PERMISSION,
+  "/vendedor/tiktok": VENDEDOR_PERMISSION,
   "/capacitacion": VENDEDOR_PERMISSION,
   "/mis-ventas": VENDEDOR_PERMISSION,
   "/registrar-clientes-venta": VENDEDOR_PERMISSION,
@@ -182,6 +185,7 @@ export const SYSTEM_ROUTES = SIDEBAR_SECTION_PERMISSIONS;
 
 // El permiso de sección no sustituye el rol requerido por estas pantallas.
 export const ROUTE_ALLOWED_ROLES = {
+  "/logistica-panel": ["repartidor"],
   "/logistica-panel/combustible": ["repartidor"],
   "/logistica-panel/facturas": ["repartidor"],
   "/logistica/gasto-combustible": ["admin", "administrador"],
@@ -191,6 +195,7 @@ export const ROUTE_REDIRECT_ORDER = [
   "/dashboard",
   "/supervisores",
   "/vendedor-panel",
+  "/logistica/gasto-combustible",
   "/logistica-panel",
   "/metas-comerciales",
   "/marketing/pautas",

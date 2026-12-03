@@ -13,10 +13,12 @@ const EntregaObsequio = require("../../models/EntregaObsequio");
 const EntregaEvento = require("../../models/EntregaEvento");
 const {
   crearError,
-  validarEntregaEnAgencia,
   validarPropietarioEntrega,
   validarVersion,
 } = require("../../services/entregaOperacionService");
+const {
+  tieneAccesoGlobalLogistica,
+} = require("../../utils/permisosUsuario");
 const {
   esUbicacionClienteValida,
   MENSAJE_UBICACION_CLIENTE_INVALIDA,
@@ -60,22 +62,10 @@ const editarEntregaCompleta = async (req, res) => {
         message: "Entrega no encontrada",
       });
     }
-    const permisos = (req.user.permisos || []).map((item) =>
-      String(item).trim().toLowerCase(),
-    );
-    const esAdministrador = permisos.includes("administracion");
-    const esLogistica = permisos.includes("logistica");
-    if (!esAdministrador && !esLogistica) {
+    if (!tieneAccesoGlobalLogistica(req)) {
       await validarPropietarioEntrega({
         entrega: entregaDB,
         usuarioId: req.user.id,
-        transaction: t,
-      });
-    }
-    if (esLogistica && !esAdministrador) {
-      await validarEntregaEnAgencia({
-        entrega: entregaDB,
-        scopeAgenciaId: req.user.agenciaId,
         transaction: t,
       });
     }
@@ -333,21 +323,10 @@ const obtenerEntregaCompleta = async (req, res) => {
     if (!entrega) {
       return res.status(404).json({ message: "Entrega no encontrada" });
     }
-    const permisos = (req.user.permisos || []).map((item) =>
-      String(item).trim().toLowerCase(),
-    );
-    const esAdministrador = permisos.includes("administracion");
-    const esLogistica = permisos.includes("logistica");
-    if (!esAdministrador && !esLogistica) {
+    if (!tieneAccesoGlobalLogistica(req)) {
       await validarPropietarioEntrega({
         entrega,
         usuarioId: req.user.id,
-      });
-    }
-    if (esLogistica && !esAdministrador) {
-      await validarEntregaEnAgencia({
-        entrega,
-        scopeAgenciaId: req.user.agenciaId,
       });
     }
 

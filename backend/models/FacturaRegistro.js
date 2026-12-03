@@ -57,6 +57,20 @@ const FacturaRegistro = sequelize.define(
       type: DataTypes.STRING(100),
       allowNull: true,
     },
+    categoria: {
+      type: DataTypes.STRING(40),
+      allowNull: true,
+      validate: {
+        isIn: [[
+          "INDRIVE",
+          "ENVIO_MERCADERIA",
+          "PEAJE",
+          "GASOLINA",
+          "COMIDA",
+          "MANTENIMIENTO_REPUESTOS",
+        ]],
+      },
+    },
     departamento: {
       type: DataTypes.STRING(20),
       allowNull: false,
@@ -108,6 +122,7 @@ const FacturaRegistro = sequelize.define(
       },
       { name: "facturas_estado_idx", fields: ["estado"] },
       { name: "facturas_tipo_idx", fields: ["tipo"] },
+      { name: "facturas_categoria_idx", fields: ["categoria"] },
       { name: "facturas_departamento_idx", fields: ["departamento"] },
       { name: "facturas_cargado_por_idx", fields: ["cargadoPorId"] },
       { name: "facturas_revisada_idx", fields: ["revisada"] },

@@ -49,16 +49,14 @@ const {
   criteriosEntregaVisible,
   responsableRequiereRevision,
 } = require("../services/entregaConsultaService");
+const {
+  tieneAccesoGlobalLogistica,
+} = require("../utils/permisosUsuario");
 
 const accesoInformeEntregas = [
   authenticate,
   requirePermission("Logistica"),
 ];
-const tienePermiso = (req, permiso) =>
-  (req.user?.permisos || []).some(
-    (item) => String(item).trim().toLowerCase() === permiso.toLowerCase(),
-  );
-
 const entregasUnicasDeRelaciones = (relaciones = []) =>
   Array.from(
     new Map(
@@ -222,7 +220,7 @@ router.get("/entregas", ...accesoInformeEntregas, async (req, res) => {
     agenciaId,
     clasificacion,
   } = req.query;
-  const agenciaEfectiva = tienePermiso(req, "Administracion")
+  const agenciaEfectiva = tieneAccesoGlobalLogistica(req)
     ? agenciaId
     : req.user.agenciaId;
 
@@ -241,7 +239,7 @@ router.get("/entregas", ...accesoInformeEntregas, async (req, res) => {
     if (
       userId &&
       userId !== "todos" &&
-      !tienePermiso(req, "Administracion")
+      !tieneAccesoGlobalLogistica(req)
     ) {
       const responsablePermitido = await UsuarioAgencia.findOne({
         where: {
@@ -498,7 +496,7 @@ router.get("/contador", ...accesoInformeEntregas, async (req, res) => {
           attributes: [],
           where: criteriosEntregaVisible(),
         },
-        ...(!tienePermiso(req, "Administracion")
+        ...(!tieneAccesoGlobalLogistica(req)
           ? [
               {
                 model: UsuarioAgencia,

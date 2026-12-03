@@ -75,6 +75,8 @@ describe("clientes piso", () => {
   test("valida mensajes, instancias y límites sin enviar", () => {
     expect(service.normalizeConfig({ horaEnvio: "08:30", activo: true, mensajeIds: [1, 1, 2], instanceIndexes: [1, 2], batchSize: 2, intervalMinutes: 5 }))
       .toMatchObject({ mensajeIds: [1, 2], instanceIndexes: [1, 2] });
+    expect(() => service.normalizeConfig({ horaEnvio: "08:30", activo: true, mensajeIds: [1], instanceIndexes: [10], batchSize: 2, intervalMinutes: 5 }))
+      .toThrow(expect.objectContaining({ code: "GHL_BROADCAST_INSTANCE_DISABLED" }));
   });
 
   test("crea mensajes exclusivos de clientes piso", async () => {

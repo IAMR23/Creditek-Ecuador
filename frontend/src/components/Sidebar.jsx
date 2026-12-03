@@ -37,6 +37,7 @@ import {
   Send,
   Fuel,
   ReceiptText,
+  ShoppingCart,
 } from "lucide-react";
 import { MdSecurity } from "react-icons/md";
 import {
@@ -346,6 +347,11 @@ export default function Sidebar({ auth }) {
             path: "/contabilidad/control-financiero",
           },
           {
+            label: "Ventas",
+            icon: <ShoppingCart size={20} />,
+            path: "/contabilidad/ventas",
+          },
+          {
             label: "Bonos",
             icon: <LucideTicketPercent size={20} />,
             path: "/bonos",
@@ -464,6 +470,12 @@ export default function Sidebar({ auth }) {
                 label: "Difusion de mensajes",
                 icon: <Send size={18} />,
                 path: "/ghl/difusiones",
+                allowedRoles: ["admin", "administrador"],
+              },
+              {
+                label: "TikTok",
+                icon: <Send size={18} />,
+                path: "/ghl/tiktok",
                 allowedRoles: ["admin", "administrador"],
               },
             ],

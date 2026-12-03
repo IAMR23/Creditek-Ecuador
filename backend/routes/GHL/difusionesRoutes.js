@@ -58,6 +58,8 @@ router.put("/listas/:id", controller.updateSmartList);
 router.delete("/listas/:id", controller.deleteSmartList);
 router.post("/vista-previa", controller.preview);
 router.post("/enviar", controller.send);
+router.get("/tiktok/listas", controller.tiktokLists);
+router.post("/tiktok/enviar", controller.sendTiktok);
 router.get("/clientes-piso/configuracion", controller.floorConfiguration);
 router.put("/clientes-piso/configuracion", controller.updateFloorConfiguration);
 router.get("/clientes-piso/mensajes", controller.floorMessages);

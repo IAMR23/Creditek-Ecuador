@@ -1751,6 +1751,8 @@ const flattenVentasAuditoria = (ventas) => {
 };
 
 const crearFilaPdfSinMatch = ({ record, tipo, mapeo, observacionError }) => ({
+  controlFinancieroRegistroId:
+    Number(record.control_financiero_registro_id) || null,
   id: null,
   activo: false,
   fecha: "",
@@ -1999,6 +2001,8 @@ const auditarRegistrosPdf = async ({ tipo, registrosPdf, ventas }) => {
 
         resultadosPorDetalle.set(Number(matchModeloDiferente.detalleVentaId), {
           ...filaBase,
+          controlFinancieroRegistroId:
+            Number(record.control_financiero_registro_id) || null,
           contrato: contratoPdf || filaBase?.contrato || "",
           referenciaPdf: referenciaRecordPdf || filaBase?.referenciaPdf || "",
           clientePdf: record.cliente || "",
@@ -2082,6 +2086,8 @@ const auditarRegistrosPdf = async ({ tipo, registrosPdf, ventas }) => {
 
     resultadosPorDetalle.set(Number(match.detalleVentaId), {
       ...filaBase,
+      controlFinancieroRegistroId:
+        Number(record.control_financiero_registro_id) || null,
       contrato: contratoPdf || filaBase?.contrato || "",
       referenciaPdf: referenciaRecordPdf || filaBase?.referenciaPdf || "",
       clientePdf: record.cliente || "",

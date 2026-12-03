@@ -33,6 +33,7 @@ const convertirRegistroControlAAuditoria = (registro, tipo) => {
   const esTv = tipo === "TV";
 
   return {
+    control_financiero_registro_id: item.id || null,
     tipo_producto: tipo,
     origen: esTv ? "CONTROL_FINANCIERO_CREDITV" : "CONTROL_FINANCIERO_UPHONE",
     archivo_origen: item.archivoOrigen || "",

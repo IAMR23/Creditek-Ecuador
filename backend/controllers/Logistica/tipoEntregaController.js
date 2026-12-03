@@ -5,6 +5,9 @@ const {
   validarEntregaEnAgencia,
   validarVersion,
 } = require("../../services/entregaOperacionService");
+const {
+  tieneAccesoGlobalLogistica,
+} = require("../../utils/permisosUsuario");
 
 const TIPOS_ENTREGA = Object.freeze(["Entrega", "Envio"]);
 
@@ -56,12 +59,11 @@ const actualizarTipoEntrega = async (req, res) => {
       });
     }
 
-    const esAdministrador = (req.user?.permisos || []).some(
-      (permiso) => String(permiso).trim().toLowerCase() === "administracion",
-    );
     await validarEntregaEnAgencia({
       entrega,
-      scopeAgenciaId: esAdministrador ? null : req.user.agenciaId,
+      scopeAgenciaId: tieneAccesoGlobalLogistica(req)
+        ? null
+        : req.user.agenciaId,
       transaction,
     });
 

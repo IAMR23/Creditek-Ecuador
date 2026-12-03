@@ -6,6 +6,7 @@ jest.mock("../models/UphoneSolicitud", () => ({}));
 const UphoneSolicitud = require("../models/UphoneSolicitud");
 const {
   crearDashboard,
+  crearReporteComercial,
   crearCatalogoAgenciasUphone,
   crearCatalogoUsuariosUphone,
   crearResumenVendedores,
@@ -355,6 +356,99 @@ describe("uphoneSolicitudesService.crearDashboard", () => {
       agencia: "AGENCIA NORTE",
       invalidadas: 2,
     });
+  });
+});
+
+describe("uphoneSolicitudesService.crearReporteComercial", () => {
+  test("agrupa las agencias en Piso y Call Center en el orden solicitado", () => {
+    const reporte = crearReporteComercial([
+      {
+        agencia: "CREDI-TECK MATRIZ",
+        aprobadas: 18,
+        concretadas: 8,
+        denegadas: 35,
+      },
+      {
+        agencia: "CREDI-TECK SUCURSAL CAUPICHO",
+        aprobadas: 39,
+        concretadas: 10,
+        denegadas: 27,
+      },
+      {
+        agencia: "CREDI-TECK SANGOLQUI",
+        aprobadas: 46,
+        concretadas: 11,
+        denegadas: 54,
+      },
+      {
+        agencia: "CREDI-TECK CHILLOGALLO",
+        aprobadas: 363,
+        concretadas: 43,
+        denegadas: 490,
+      },
+    ]);
+
+    expect(reporte.porAgencia.map((item) => item.agencia)).toEqual([
+      "Matriz",
+      "Caupicho",
+      "Sangolquí",
+      "Chillogallo",
+    ]);
+    expect(reporte.porAgencia[0]).toMatchObject({
+      aprobadasSinVenta: 10,
+      denegadas: 35,
+      ventas: 8,
+      totalSolicitudesAprobadas: 18,
+      totalSolicitudes: 53,
+      porcentajeCierre: 44.44,
+    });
+    expect(reporte.porCanal).toEqual([
+      {
+        canal: "Piso",
+        aprobadasSinVenta: 74,
+        denegadas: 116,
+        ventas: 29,
+        totalSolicitudesAprobadas: 103,
+        totalSolicitudes: 219,
+        porcentajeCierre: 28.16,
+      },
+      {
+        canal: "Call Center",
+        aprobadasSinVenta: 320,
+        denegadas: 490,
+        ventas: 43,
+        totalSolicitudesAprobadas: 363,
+        totalSolicitudes: 853,
+        porcentajeCierre: 11.85,
+      },
+    ]);
+    expect(reporte.total).toEqual({
+      aprobadasSinVenta: 394,
+      denegadas: 606,
+      ventas: 72,
+      totalSolicitudesAprobadas: 466,
+      totalSolicitudes: 1072,
+      porcentajeCierre: 15.45,
+    });
+  });
+
+  test("reconoce Sangolquí con o sin tilde y devuelve ceros para agencias ausentes", () => {
+    const reporte = crearReporteComercial([
+      {
+        agencia: "Credi-Teck Sangolquí",
+        aprobadas: 5,
+        concretadas: 2,
+        denegadas: 1,
+      },
+    ]);
+
+    expect(reporte.porAgencia[2]).toMatchObject({
+      agencia: "Sangolquí",
+      aprobadasSinVenta: 3,
+      ventas: 2,
+      totalSolicitudesAprobadas: 5,
+    });
+    expect(reporte.porAgencia[0].totalSolicitudes).toBe(0);
   });
 });
 

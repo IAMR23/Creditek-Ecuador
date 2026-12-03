@@ -7,11 +7,9 @@ const {
   validarVersion,
   validarEntregaEnAgencia,
 } = require("../../services/entregaOperacionService");
-
-const esAdministrador = (req) =>
-  (req.user?.permisos || []).some(
-    (permiso) => String(permiso).trim().toLowerCase() === "administracion",
-  );
+const {
+  tieneAccesoGlobalLogistica,
+} = require("../../utils/permisosUsuario");
 
 const esRepartidor = (req) =>
   String(req.user?.rol || "").trim().toLowerCase() === "repartidor";
@@ -51,7 +49,9 @@ const cambiarEstado = async (req, res) => {
       // El repartidor se autoriza por su identidad estable. Su agencia actual
       // no debe bloquear una entrega asignada desde una relacion anterior.
       scopeAgenciaId:
-        esAdministrador(req) || esRepartidor(req) ? null : req.user.agenciaId,
+        tieneAccesoGlobalLogistica(req) || esRepartidor(req)
+          ? null
+          : req.user.agenciaId,
     });
     return res.json({ ok: true, ...resultado, version: resultado.entrega.version });
   } catch (error) {
@@ -109,7 +109,9 @@ const actualizarCamposGenerales = async (req, res) => {
     }
     await validarEntregaEnAgencia({
       entrega,
-      scopeAgenciaId: esAdministrador(req) ? null : req.user.agenciaId,
+      scopeAgenciaId: tieneAccesoGlobalLogistica(req)
+        ? null
+        : req.user.agenciaId,
       transaction,
     });
     validarVersion(entrega, req.body.expectedVersion);

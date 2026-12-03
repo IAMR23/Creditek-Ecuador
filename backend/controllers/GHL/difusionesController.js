@@ -6,6 +6,7 @@ const smartListService = require("../../services/ghlSmartListService");
 const queueService = require("../../services/ghlBroadcastQueueService");
 const broadcastScheduler = require("../../services/ghlBroadcastScheduler");
 const floorClientsService = require("../../services/ghlClientesPisoService");
+const tiktokService = require("../../services/tiktokClientesService");
 
 const respondError = (res, error) => res.status(error.statusCode || 500).json({
   ok: false,
@@ -73,6 +74,23 @@ async function send(req, res) {
       statusCode: error.statusCode,
       userId: req.user?.id,
     });
+    return respondError(res, error);
+  }
+}
+
+async function tiktokLists(_req, res) {
+  try {
+    return res.json({ ok: true, listas: await tiktokService.listLists() });
+  } catch (error) {
+    return respondError(res, error);
+  }
+}
+
+async function sendTiktok(req, res) {
+  try {
+    const execution = await tiktokService.send(req.body || {}, req.user.id);
+    return res.status(202).json({ ok: true, execution });
+  } catch (error) {
     return respondError(res, error);
   }
 }
@@ -342,6 +360,8 @@ module.exports = {
   smartLists,
   status,
   tags,
+  tiktokLists,
+  sendTiktok,
   updateCategory,
   updateFloorConfiguration,
   updateFloorMessage,

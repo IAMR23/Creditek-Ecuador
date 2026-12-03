@@ -15,6 +15,25 @@ test("combustible propio es exclusivo de repartidores", () => {
   }
 });
 
+test("panel operativo de reparto es exclusivo del rol repartidor", () => {
+  assert.equal(
+    hasRouteAccess({
+      rol: "repartidor",
+      permisos: ["Logistica"],
+      path: "/logistica-panel",
+    }),
+    true,
+  );
+  assert.equal(
+    hasRouteAccess({
+      rol: "admin",
+      permisos: ["Logistica"],
+      path: "/logistica-panel",
+    }),
+    false,
+  );
+});
+
 test("dashboard de combustible exige administrador y permiso explícito", () => {
   const path = "/logistica/gasto-combustible";
   for (const rol of ["admin", "administrador"]) {
@@ -202,6 +221,16 @@ test("ruta inicial respeta permisos explicitos de administrador", () => {
   );
 });
 
+test("usuario con admin y Logistica inicia en el panel administrativo", () => {
+  assert.equal(
+    getDefaultRoute({
+      rol: "admin",
+      permisos: ["Logistica"],
+    }),
+    "/logistica/gasto-combustible",
+  );
+});
+
 test("configuracion de Supervisores no depende de Administracion", () => {
   assert.equal(ROUTE_PERMISSIONS["/supervisores"], "Supervisores");
   assert.equal(
@@ -230,6 +259,12 @@ test("difusiones GHL exige Sistemas", () => {
   assert.equal(hasRouteAccess({ rol: "administrador", permisos: ["Sistemas"], path: "/ghl/difusiones" }), true);
   assert.equal(hasRouteAccess({ rol: "administrador", permisos: ["Administracion"], path: "/ghl/difusiones" }), false);
   assert.equal(hasRouteAccess({ rol: "administrador", permisos: ["Gerencia"], path: "/ghl/difusiones" }), false);
+});
+
+test("TikTok separa el acceso de vendedor y el acceso GHL de Sistemas", () => {
+  assert.equal(hasRouteAccess({ rol: "vendedor", permisos: [], path: "/vendedor/tiktok" }), true);
+  assert.equal(hasRouteAccess({ rol: "administrador", permisos: ["Sistemas"], path: "/ghl/tiktok" }), true);
+  assert.equal(hasRouteAccess({ rol: "administrador", permisos: ["Gerencia"], path: "/ghl/tiktok" }), false);
 });
 
 test("solicitudes Uphone exige Jefes Comerciales", () => {

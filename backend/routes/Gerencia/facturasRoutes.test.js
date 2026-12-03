@@ -18,6 +18,7 @@ jest.mock("../../controllers/Gerencia/facturasController", () => ({
   eliminar: (_req, res) => res.json({ ok: true }),
   listar: (_req, res) => res.json({ ok: true, facturas: [] }),
   marcarRevisada: (_req, res) => res.json({ ok: true }),
+  obtenerDashboardCategorias: (_req, res) => res.json({ ok: true, categorias: [] }),
   cargarJson: (_req, res) => res.status(201).json({ ok: true }),
   cargarJsonTexto: (_req, res) => res.status(201).json({ ok: true }),
 }));
@@ -42,6 +43,13 @@ describe("rutas de facturas", () => {
     await request(createApp())
       .get("/api/gerencia/facturas")
       .set("x-test-permisos", permission)
+      .expect(200);
+  });
+
+  test("permite consultar el dashboard con permiso de Gerencia", async () => {
+    await request(createApp())
+      .get("/api/gerencia/facturas/dashboard-categorias?periodo=HOY")
+      .set("x-test-permisos", "Gerencia")
       .expect(200);
   });
 

@@ -1,6 +1,8 @@
 jest.mock("../config/db", () => ({
   sequelize: {
+    col: jest.fn((value) => ({ col: value })),
     define: jest.fn(() => ({})),
+    fn: jest.fn((name, ...args) => ({ fn: name, args })),
     transaction: jest.fn((callback) => callback({ id: "test-transaction" })),
   },
 }));
@@ -15,16 +17,20 @@ jest.mock("fs/promises", () => ({
 const {
   actualizarFactura,
   cargarJsonTexto,
+  crearFacturaDesdeFoto,
   eliminarFactura,
   extraerFacturas,
   guardarFotoFactura,
   listar,
+  limitesDashboardCategorias,
   marcarRevisada,
   normalizarFactura,
   normalizarDepartamento,
   normalizarFiltros,
   normalizarMonto,
+  normalizarCategoriaFactura,
   normalizarTipoDocumentoFoto,
+  obtenerDashboardCategorias,
   parsearExcel,
   validarFotoFactura,
 } = require("./facturasService");
@@ -218,6 +224,26 @@ describe("facturasService", () => {
     },
   );
 
+  test.each([
+    ["Indrive", "INDRIVE"],
+    ["Envío de mercadería", "ENVIO_MERCADERIA"],
+    ["peaje", "PEAJE"],
+    ["Gasolina", "GASOLINA"],
+    ["comida", "COMIDA"],
+    ["Mantenimiento y repuestos", "MANTENIMIENTO_REPUESTOS"],
+  ])("normaliza la categoria de factura: %s", (entrada, esperado) => {
+    expect(normalizarCategoriaFactura(entrada)).toBe(esperado);
+  });
+
+  test.each([undefined, "", "Hospedaje"])(
+    "exige una categoria permitida para la foto",
+    (categoria) => {
+      expect(() => normalizarCategoriaFactura(categoria)).toThrow(
+        /Selecciona una categoria/,
+      );
+    },
+  );
+
   test("guarda el tipo seleccionado junto con la foto de Gerencia", async () => {
     const factura = {
       id: 7,
@@ -242,14 +268,42 @@ describe("facturasService", () => {
       },
       userId: 3,
       tipo: "Nota de Venta",
+      categoria: "Mantenimiento y repuestos",
     });
 
     expect(factura.update).toHaveBeenCalledWith(expect.objectContaining({
       tipo: "Nota de Venta",
+      categoria: "MANTENIMIENTO_REPUESTOS",
       cargadoPorId: 3,
       revisada: false,
     }));
     expect(resultado.tipo).toBe("Nota de Venta");
+    expect(resultado.categoria).toBe("MANTENIMIENTO_REPUESTOS");
+  });
+
+  test("el repartidor crea la factura con la categoria seleccionada", async () => {
+    FacturaRegistro.create = jest.fn(async (datos) => datos);
+    fs.mkdir.mockResolvedValue();
+    fs.writeFile.mockResolvedValue();
+
+    const resultado = await crearFacturaDesdeFoto({
+      file: {
+        buffer: Buffer.from("RIFF0000WEBPimagen"),
+        size: 20,
+        mimetype: "image/webp",
+      },
+      userId: 9,
+      tipo: "Factura",
+      categoria: "Envio de mercaderia",
+    });
+
+    expect(FacturaRegistro.create).toHaveBeenCalledWith(expect.objectContaining({
+      cargadoPorId: 9,
+      tipo: "Factura",
+      categoria: "ENVIO_MERCADERIA",
+      departamento: "LOGISTICA",
+    }));
+    expect(resultado.categoria).toBe("ENVIO_MERCADERIA");
   });
 
   test("elimina definitivamente el registro y su foto local", async () => {
@@ -467,5 +521,54 @@ describe("facturasService", () => {
         order: [["createdAt", "DESC"], ["id", "DESC"]],
       }),
     );
+  });
+
+  test.each([
+    ["HOY", undefined, "2026-12-02", "2026-12-02"],
+    ["SEMANA", undefined, "2026-11-30", "2026-12-06"],
+    ["ULTIMOS_7_DIAS", undefined, "2026-11-26", "2026-12-02"],
+    ["MES", "2026-10", "2026-10-01", "2026-10-31"],
+    ["ANIO", undefined, "2026-01-01", "2026-12-31"],
+  ])("calcula el periodo %s en horario de Ecuador", (periodo, mes, inicio, fin) => {
+    expect(limitesDashboardCategorias(
+      { periodo, mes },
+      new Date("2026-12-02T18:00:00.000Z"),
+    )).toMatchObject({ fechaInicio: inicio, fechaFin: fin });
+  });
+
+  test("calcula un rango personalizado inclusivo en horario de Ecuador", () => {
+    expect(limitesDashboardCategorias({
+      periodo: "RANGO",
+      fechaInicio: "2026-10-05",
+      fechaFin: "2026-10-18",
+    }, new Date("2026-12-02T18:00:00.000Z"))).toMatchObject({
+      fechaInicio: "2026-10-05",
+      fechaFin: "2026-10-18",
+    });
+  });
+
+  test("rechaza un rango personalizado invertido", () => {
+    expect(() => limitesDashboardCategorias({
+      periodo: "RANGO",
+      fechaInicio: "2026-10-18",
+      fechaFin: "2026-10-05",
+    })).toThrow(/fecha inicial no puede ser posterior/);
+  });
+
+  test("resume montos y cantidades por categoria", async () => {
+    FacturaRegistro.findAll = jest.fn().mockResolvedValue([
+      { categoria: "GASOLINA", cantidad: "2", monto: "45.50" },
+      { categoria: "COMIDA", cantidad: "1", monto: "12.25" },
+      { categoria: null, cantidad: "3", monto: "0" },
+    ]);
+
+    const resultado = await obtenerDashboardCategorias({ periodo: "HOY" });
+
+    expect(resultado).toMatchObject({ totalFacturas: 6, montoTotal: 57.75 });
+    expect(resultado.categorias).toEqual(expect.arrayContaining([
+      { categoria: "GASOLINA", cantidad: 2, monto: 45.5 },
+      { categoria: "COMIDA", cantidad: 1, monto: 12.25 },
+      { categoria: "SIN_CATEGORIA", cantidad: 3, monto: 0 },
+    ]));
   });
 });

@@ -612,6 +612,77 @@ const clasificarResultado = (estadoContrato, estado) => {
     : resultadoContrato;
 };
 
+const AGENCIAS_REPORTE_COMERCIAL = Object.freeze([
+  { agencia: "Matriz", clave: "MATRIZ", canal: "Piso" },
+  { agencia: "Caupicho", clave: "CAUPICHO", canal: "Piso" },
+  { agencia: "Sangolquí", clave: "SANGOLQUI", canal: "Piso" },
+  { agencia: "Chillogallo", clave: "CHILLOGALLO", canal: "Call Center" },
+]);
+
+const crearFilaReporteComercial = (identidad, valores = {}) => {
+  const totalSolicitudesAprobadas = Number(valores.aprobadas) || 0;
+  const ventas = Number(valores.concretadas ?? valores.ventas) || 0;
+  const denegadas = Number(valores.denegadas) || 0;
+
+  return {
+    ...identidad,
+    aprobadasSinVenta: Math.max(0, totalSolicitudesAprobadas - ventas),
+    denegadas,
+    ventas,
+    totalSolicitudesAprobadas,
+    totalSolicitudes: totalSolicitudesAprobadas + denegadas,
+    porcentajeCierre: totalSolicitudesAprobadas
+      ? Number(((ventas / totalSolicitudesAprobadas) * 100).toFixed(2))
+      : 0,
+  };
+};
+
+const sumarFilasReporteComercial = (filas = []) => filas.reduce(
+  (acumulado, fila) => ({
+    aprobadas: acumulado.aprobadas + fila.totalSolicitudesAprobadas,
+    concretadas: acumulado.concretadas + fila.ventas,
+    denegadas: acumulado.denegadas + fila.denegadas,
+  }),
+  { aprobadas: 0, concretadas: 0, denegadas: 0 },
+);
+
+const crearReporteComercial = (detalleAgencias = []) => {
+  const porAgencia = AGENCIAS_REPORTE_COMERCIAL.map((configuracion) => {
+    const coincidencias = detalleAgencias.filter((item) =>
+      normalizarEncabezado(item.agencia).includes(configuracion.clave),
+    );
+    return crearFilaReporteComercial(
+      {
+        agencia: configuracion.agencia,
+        canal: configuracion.canal,
+      },
+      sumarFilasReporteComercial(coincidencias.map((item) => ({
+        totalSolicitudesAprobadas: Number(item.aprobadas) || 0,
+        ventas: Number(item.concretadas) || 0,
+        denegadas: Number(item.denegadas) || 0,
+      }))),
+    );
+  });
+
+  const porCanal = ["Piso", "Call Center"].map((canal) =>
+    crearFilaReporteComercial(
+      { canal },
+      sumarFilasReporteComercial(
+        porAgencia.filter((item) => item.canal === canal),
+      ),
+    ),
+  );
+
+  return {
+    porAgencia,
+    porCanal,
+    total: crearFilaReporteComercial(
+      {},
+      sumarFilasReporteComercial(porAgencia),
+    ),
+  };
+};
+
 const crearDashboard = (rows = [], totalSolicitudes = 0) => {
   const estados = new Map();
   const agencias = new Map();
@@ -669,6 +740,7 @@ const crearDashboard = (rows = [], totalSolicitudes = 0) => {
     estados: detalleEstados,
     agencias: detalleAgencias,
     agenciaLider: detalleAgencias[0] || null,
+    reporteComercial: crearReporteComercial(detalleAgencias),
   };
 };
 
@@ -1235,6 +1307,7 @@ module.exports = {
   importarExcel,
   listar,
   crearDashboard,
+  crearReporteComercial,
   crearCatalogoAgenciasUphone,
   crearCatalogoUsuariosUphone,
   crearResumenVendedores,

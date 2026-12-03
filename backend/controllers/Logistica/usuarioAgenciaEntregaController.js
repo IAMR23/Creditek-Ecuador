@@ -1,9 +1,7 @@
 const { cambiarResponsable } = require("../../services/entregaOperacionService");
-
-const esAdministrador = (req) =>
-  (req.user?.permisos || []).some(
-    (permiso) => String(permiso).trim().toLowerCase() === "administracion",
-  );
+const {
+  tieneAccesoGlobalLogistica,
+} = require("../../utils/permisosUsuario");
 
 const asignarEntrega = async (req, res) => {
   try {
@@ -36,7 +34,9 @@ const asignarEntrega = async (req, res) => {
         tipoEntrega,
       },
       idempotencyKey: idempotencyKey || req.get("Idempotency-Key") || null,
-      scopeAgenciaId: esAdministrador(req) ? null : req.user.agenciaId,
+      scopeAgenciaId: tieneAccesoGlobalLogistica(req)
+        ? null
+        : req.user.agenciaId,
     });
 
     return res.status(200).json({

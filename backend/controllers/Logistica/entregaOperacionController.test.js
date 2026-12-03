@@ -21,6 +21,7 @@ const Entrega = require("../../models/Entrega");
 const EntregaEvento = require("../../models/EntregaEvento");
 const {
   actualizarEstado,
+  validarEntregaEnAgencia,
   validarVersion,
 } = require("../../services/entregaOperacionService");
 const {
@@ -75,6 +76,11 @@ describe("edicion general de entrega", () => {
 
     await actualizarCamposGenerales(req, res);
 
+    expect(validarEntregaEnAgencia).toHaveBeenCalledWith({
+      entrega,
+      scopeAgenciaId: null,
+      transaction: mockTransaction,
+    });
     expect(validarVersion).toHaveBeenCalledWith(entrega, 4);
     expect(entrega.update).toHaveBeenCalledWith(
       { errores: ["Retraso"], version: 5 },

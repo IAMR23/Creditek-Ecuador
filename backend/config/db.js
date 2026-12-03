@@ -2310,6 +2310,7 @@ const ensureFacturasPreSyncSchema = async (queryInterface) => {
   }
   for (const [columnName, definition] of [
     ["cargadoPorId", { type: Sequelize.INTEGER, allowNull: true }],
+    ["categoria", { type: Sequelize.STRING(40), allowNull: true }],
     ["revisada", { type: Sequelize.BOOLEAN, allowNull: false, defaultValue: false }],
     ["revisadaAt", { type: Sequelize.DATE, allowNull: true }],
     ["revisadaPorId", { type: Sequelize.INTEGER, allowNull: true }],
@@ -2380,6 +2381,30 @@ const ensureFacturasPreSyncSchema = async (queryInterface) => {
 
     CREATE INDEX IF NOT EXISTS facturas_revisada_idx
       ON public.facturas (revisada);
+
+    CREATE INDEX IF NOT EXISTS facturas_categoria_idx
+      ON public.facturas (categoria);
+
+    DO $$
+    BEGIN
+      IF NOT EXISTS (
+        SELECT 1
+        FROM pg_constraint
+        WHERE conname = 'facturas_categoria_check'
+          AND conrelid = 'public.facturas'::regclass
+      ) THEN
+        ALTER TABLE public.facturas
+          ADD CONSTRAINT facturas_categoria_check
+          CHECK (categoria IS NULL OR categoria IN (
+            'INDRIVE',
+            'ENVIO_MERCADERIA',
+            'PEAJE',
+            'GASOLINA',
+            'COMIDA',
+            'MANTENIMIENTO_REPUESTOS'
+          ));
+      END IF;
+    END $$;
 
     DO $$
     DECLARE
@@ -2592,6 +2617,7 @@ const connectDB = async () => {
       "202610060003-combustible-catalogo-vehiculos.sql",
       "202611300002-create-ghl-clientes-piso.sql",
       "202611300003-create-ghl-clientes-piso-mensajes.sql",
+      "202612030001-create-tiktok-listas.sql",
     ]) {
       await sequelize.query(
         fs.readFileSync(path.join(__dirname, "../migrations", migration), "utf8"),

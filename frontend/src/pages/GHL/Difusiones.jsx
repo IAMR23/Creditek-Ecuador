@@ -75,7 +75,13 @@ let messageVariantSequence = 0;
 const errorMessage = (error) =>
   error.response?.data?.message || error.message || "No se pudo completar la operacion";
 
-const initialInstances = () => [1, 2, 3, 4, 5].map((index) => ({ index, selected: false }));
+const INSTANCE_SLOTS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+const DISABLED_INSTANCE_SLOTS = [10];
+const initialInstances = () => INSTANCE_SLOTS.map((index) => ({
+  index,
+  selected: false,
+  disabled: DISABLED_INSTANCE_SLOTS.includes(index),
+}));
 const newFilterRule = (values = {}) => ({
   key: `filter-rule-${filterRuleSequence += 1}`,
   field: "tags",
@@ -538,6 +544,7 @@ export default function Difusiones() {
   };
 
   const updateInstance = (index, patch) => {
+    if (DISABLED_INSTANCE_SLOTS.includes(index)) return;
     invalidatePreview();
     setInstances((current) => current.map(
       (instance) => instance.index === index ? { ...instance, ...patch } : instance,
@@ -936,8 +943,12 @@ export default function Difusiones() {
 
   const toggleAllInstances = () => {
     invalidatePreview();
-    const shouldSelect = !instances.every((instance) => instance.selected);
-    setInstances((current) => current.map((instance) => ({ ...instance, selected: shouldSelect })));
+    const selectableInstances = instances.filter((instance) => !instance.disabled);
+    const shouldSelect = !selectableInstances.every((instance) => instance.selected);
+    setInstances((current) => current.map((instance) => ({
+      ...instance,
+      selected: instance.disabled ? false : shouldSelect,
+    })));
   };
 
   if (mainTab === "clientes-piso") {
@@ -1571,7 +1582,7 @@ export default function Difusiones() {
             <div className="mb-3 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2"><Smartphone size={19} className="text-green-700" /><h2 className="font-bold text-gray-900">Canales de salida</h2></div>
               <button type="button" onClick={toggleAllInstances} className="rounded-lg border px-2.5 py-1.5 text-xs font-bold text-gray-700">
-                {instances.every((instance) => instance.selected) ? "Quitar todas" : "Seleccionar todas"}
+                {instances.filter((instance) => !instance.disabled).every((instance) => instance.selected) ? "Quitar todas" : "Seleccionar todas"}
               </button>
             </div>
             <p className="mb-3 text-xs text-gray-500">
@@ -1579,9 +1590,9 @@ export default function Difusiones() {
             </p>
             <div className="space-y-2">
               {instances.map((instance) => (
-                <label key={instance.index} className={`flex items-center gap-3 rounded-lg border p-3 ${instance.selected ? "border-green-300 bg-green-50" : "bg-gray-50"}`}>
-                  <input type="checkbox" checked={instance.selected} onChange={(event) => updateInstance(instance.index, { selected: event.target.checked })} />
-                  <span className="text-sm font-bold text-gray-700">Instancia {instance.index}</span>
+                <label key={instance.index} className={`flex items-center gap-3 rounded-lg border p-3 ${instance.disabled ? "cursor-not-allowed bg-gray-100 opacity-60" : instance.selected ? "border-green-300 bg-green-50" : "bg-gray-50"}`}>
+                  <input type="checkbox" checked={instance.selected} disabled={instance.disabled} onChange={(event) => updateInstance(instance.index, { selected: event.target.checked })} />
+                  <span className="min-w-0 text-sm font-bold text-gray-700">Instancia {instance.index}<span className="ml-2 text-xs font-semibold text-gray-500">WA#{instance.index}</span>{instance.disabled && <span className="ml-2 text-xs font-semibold text-red-600">No disponible</span>}</span>
                 </label>
               ))}
             </div>
@@ -1833,6 +1844,9 @@ function ClientesPisoPanel({ messageHub, onTabChange }) {
   const [saving, setSaving] = useState(false);
   const [savingMessage, setSavingMessage] = useState(false);
   const [error, setError] = useState("");
+  const selectedInstanceIndexes = (config.instanceIndexes || [])
+    .map(Number)
+    .filter((index) => !DISABLED_INSTANCE_SLOTS.includes(index));
 
   const loadBatch = useCallback(async (id) => {
     if (!id) return;
@@ -1849,7 +1863,12 @@ function ClientesPisoPanel({ messageHub, onTabChange }) {
         api.get("/api/ghl/difusiones/clientes-piso/mensajes"),
         api.get("/api/ghl/difusiones/clientes-piso/lotes"),
       ]);
-      setConfig(configurationResponse.data.configuracion);
+      setConfig({
+        ...configurationResponse.data.configuracion,
+        instanceIndexes: (configurationResponse.data.configuracion.instanceIndexes || [])
+          .map(Number)
+          .filter((index) => !DISABLED_INSTANCE_SLOTS.includes(index)),
+      });
       setFloorMessages(messagesResponse.data.mensajes || []);
       setAgencias(configurationResponse.data.agencias || []);
       setLotes(batchesResponse.data.lotes || []);
@@ -1950,7 +1969,29 @@ function ClientesPisoPanel({ messageHub, onTabChange }) {
       </div>
       <div className="mt-5 grid gap-5 lg:grid-cols-2">
         <div><div className="flex items-center justify-between gap-2"><div><h3 className="text-sm font-bold text-gray-800">Mensajes de clientes piso</h3><p className="text-xs text-gray-500">Biblioteca exclusiva para este proceso.</p></div><button type="button" onClick={() => setMessageForm({ id: null, nombre: "", contenido: "" })} className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-bold text-green-700" aria-label="Crear mensaje de clientes piso"><Plus size={15} />Nuevo</button></div><div className="mt-2 max-h-64 space-y-2 overflow-auto rounded-lg border p-3">{floorMessages.map((message) => <div key={message.id} className="flex items-start gap-2 rounded-lg p-2 text-sm hover:bg-gray-50"><label className="flex min-w-0 flex-1 cursor-pointer gap-2"><input type="checkbox" checked={(config.mensajeIds || []).map(String).includes(String(message.id))} onChange={() => toggleValue("mensajeIds", message.id)} /><span className="min-w-0"><strong>{message.nombre}</strong><span className="mt-0.5 block line-clamp-2 text-xs text-gray-500">{message.contenido}</span></span></label><button type="button" onClick={() => setMessageForm({ id: message.id, nombre: message.nombre, contenido: message.contenido })} className="rounded-md p-1.5 text-blue-700 hover:bg-blue-50" aria-label={`Editar mensaje ${message.nombre}`}><Pencil size={15} /></button><button type="button" onClick={() => deleteMessage(message)} className="rounded-md p-1.5 text-red-700 hover:bg-red-50" aria-label={`Eliminar mensaje ${message.nombre}`}><Trash2 size={15} /></button></div>)}{!floorMessages.length && <p className="text-sm text-gray-500">No hay mensajes de clientes piso. Cree uno para poder activar el proceso.</p>}</div></div>
-        <div><h3 className="text-sm font-bold text-gray-800">Instancias de salida</h3><div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">{[1, 2, 3, 4, 5].map((index) => <label key={index} className="flex items-center gap-2 rounded-lg border p-3 text-sm font-semibold"><input type="checkbox" checked={(config.instanceIndexes || []).map(Number).includes(index)} onChange={() => toggleValue("instanceIndexes", index)} />Instancia {index}</label>)}</div><p className="mt-2 text-xs text-gray-500">{messageHub?.configured ? `${messageHub.providerName} disponible.` : "Message Hub no disponible; el proceso no podrá enviar."}</p></div>
+        <div>
+          <h3 className="text-sm font-bold text-gray-800">Instancias de salida</h3>
+          <p className="mt-1 text-xs text-gray-500">Seleccione los números que participarán en la difusión diaria.</p>
+          <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {INSTANCE_SLOTS.map((index) => {
+              const disabled = DISABLED_INSTANCE_SLOTS.includes(index);
+              const selected = selectedInstanceIndexes.includes(index);
+              return (
+                <label key={index} className={`flex items-center gap-2 rounded-lg border p-3 text-sm font-semibold ${disabled ? "cursor-not-allowed bg-gray-100 opacity-60" : selected ? "border-green-300 bg-green-50" : "bg-white"}`}>
+                  <input type="checkbox" checked={selected} disabled={disabled} onChange={() => toggleValue("instanceIndexes", index)} />
+                  <span>WA#{index}{disabled && <span className="mt-0.5 block text-[11px] text-red-600">No disponible</span>}</span>
+                </label>
+              );
+            })}
+          </div>
+          <div className="mt-3 rounded-lg border border-blue-100 bg-blue-50 p-3">
+            <div className="text-xs font-bold uppercase tracking-wide text-blue-700">Números seleccionados ({selectedInstanceIndexes.length})</div>
+            {selectedInstanceIndexes.length ? (
+              <div className="mt-2 flex flex-wrap gap-2">{selectedInstanceIndexes.map((index) => <span key={index} className="rounded-full border border-blue-200 bg-white px-2.5 py-1 text-xs font-bold text-blue-800">WA#{index}</span>)}</div>
+            ) : <p className="mt-1 text-xs text-blue-700">Aún no ha seleccionado ningún número.</p>}
+          </div>
+          <p className="mt-2 text-xs text-gray-500">{messageHub?.configured ? `${messageHub.providerName} disponible.` : "Message Hub no disponible; el proceso no podrá enviar."}</p>
+        </div>
       </div>
       <form onSubmit={saveMessage} className="mt-5 rounded-xl border border-green-100 bg-green-50/50 p-4"><div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="text-sm font-bold text-gray-900">{messageForm.id ? "Editar mensaje de clientes piso" : "Crear mensaje de clientes piso"}</h3><p className="text-xs text-gray-500">Estos mensajes no aparecen en las difusiones normales.</p></div>{messageForm.id && <button type="button" onClick={() => setMessageForm({ id: null, nombre: "", contenido: "" })} className="text-xs font-bold text-gray-600">Cancelar edición</button>}</div><div className="mt-3 grid gap-3 md:grid-cols-[240px_1fr]"><label className="text-sm font-semibold text-gray-700">Nombre<input type="text" minLength="3" maxLength="120" required value={messageForm.nombre} onChange={(event) => setMessageForm((current) => ({ ...current, nombre: event.target.value }))} className="mt-1 w-full rounded-lg border bg-white px-3 py-2.5" placeholder="Ej. Seguimiento clientes piso" /></label><label className="text-sm font-semibold text-gray-700">Contenido<textarea rows="3" required value={messageForm.contenido} onChange={(event) => setMessageForm((current) => ({ ...current, contenido: event.target.value }))} className="mt-1 w-full resize-y rounded-lg border bg-white px-3 py-2.5" placeholder="Escriba el mensaje para clientes piso" /></label></div><div className="mt-3 flex justify-end"><button type="submit" disabled={savingMessage} className="inline-flex items-center gap-2 rounded-lg bg-gray-900 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{savingMessage ? <LoaderCircle size={16} className="animate-spin" /> : <Save size={16} />}{messageForm.id ? "Guardar cambios" : "Crear mensaje"}</button></div></form>
       <div className="mt-5 rounded-lg bg-gray-50 p-3 text-sm text-gray-600"><strong>Agencias detectadas en Uphone:</strong> {agencias.length ? agencias.join(", ") : "No se encontraron valores coincidentes para Matriz, Sangolquí o Caupicho."}</div>
@@ -1968,6 +2009,8 @@ ClientesPisoPanel.propTypes = {
   messageHub: PropTypes.shape({
     configured: PropTypes.bool,
     providerName: PropTypes.string,
+    instanceSlots: PropTypes.arrayOf(PropTypes.number),
+    disabledInstanceSlots: PropTypes.arrayOf(PropTypes.number),
   }),
   onTabChange: PropTypes.func.isRequired,
 };

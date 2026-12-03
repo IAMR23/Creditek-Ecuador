@@ -17,6 +17,7 @@ const DEFAULT_PAGE_SIZE = 25;
 const MAX_PAGE_SIZE = 100;
 const MAX_RECIPIENTS = 100;
 const MAX_INSTANCES = 20;
+const DISABLED_INSTANCE_INDEXES = new Set([10]);
 const MAX_MESSAGE_LENGTH = 4000;
 const MAX_MESSAGE_VARIANTS = 10;
 const MAX_CONTACT_SEARCH_PAGES = 100;
@@ -561,6 +562,13 @@ const normalizeInstanceIndexes = (instanceIndexes) => {
     ),
   ].sort((left, right) => left - right);
 
+  if (unique.some((value) => DISABLED_INSTANCE_INDEXES.has(value))) {
+    throw createError(
+      "La instancia 10 no esta disponible para difusiones",
+      "GHL_BROADCAST_INSTANCE_DISABLED",
+    );
+  }
+
   if (!unique.length) {
     throw createError("Debe seleccionar al menos un numero de salida", "GHL_BROADCAST_INSTANCES_REQUIRED");
   }
@@ -744,7 +752,8 @@ const getMessageHubStatus = async (dependencies = {}) => {
   return {
     configured: true,
     providerName: compactString(provider.name) || "Message Hub",
-    instanceSlots: [1, 2, 3, 4, 5],
+    instanceSlots: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+    disabledInstanceSlots: [10],
   };
 };
 

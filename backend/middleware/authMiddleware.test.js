@@ -2,12 +2,19 @@ jest.mock("../models/UsuarioAgencia", () => ({
   findOne: jest.fn(),
 }));
 
+jest.mock("../models/UsuarioPermiso", () => ({
+  findAll: jest.fn(),
+}));
+
+jest.mock("../models/Permiso", () => ({}));
+
 jest.mock("../utils/tokenConfig", () => ({
   JWT_SECRET: "test-secret",
 }));
 
 const jwt = require("jsonwebtoken");
 const UsuarioAgencia = require("../models/UsuarioAgencia");
+const UsuarioPermiso = require("../models/UsuarioPermiso");
 const { authenticate, requireAdminRole, requirePermission } = require("./authMiddleware");
 
 const crearRes = () => {
@@ -92,6 +99,12 @@ describe("requireAdminRole", () => {
 });
 
 describe("authenticate y relacion usuario-agencia", () => {
+  beforeEach(() => {
+    UsuarioPermiso.findAll.mockResolvedValue([
+      { permiso: { nombre: "Logistica" } },
+    ]);
+  });
+
   afterEach(() => jest.restoreAllMocks());
 
   test("no confia en una relacion inactiva del token y resuelve una relacion activa real", async () => {
@@ -114,6 +127,29 @@ describe("authenticate y relacion usuario-agencia", () => {
     await authenticate(req, res, next);
 
     expect(req.user).toMatchObject({ id: 7, usuarioAgenciaId: 118, agenciaId: 2 });
+    expect(next).toHaveBeenCalledTimes(1);
+  });
+
+  test("usa los permisos vigentes de base aunque el token este desactualizado", async () => {
+    jest.spyOn(jwt, "verify").mockReturnValue({
+      usuario: {
+        id: 75,
+        rol: { nombre: "Repartidor" },
+        permisosAsignados: [],
+        agenciaPrincipal: { agenciaId: 1, usuarioAgenciaId: 100 },
+      },
+    });
+    UsuarioAgencia.findOne.mockResolvedValue({ id: 100, agenciaId: 1 });
+    UsuarioPermiso.findAll.mockResolvedValue([
+      { permiso: { nombre: "Logistica" } },
+    ]);
+    const req = { headers: { authorization: "Bearer token-antiguo" } };
+    const res = crearRes();
+    const next = jest.fn();
+
+    await authenticate(req, res, next);
+
+    expect(req.user.permisos).toEqual(["Logistica"]);
     expect(next).toHaveBeenCalledTimes(1);
   });
 

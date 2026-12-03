@@ -127,6 +127,7 @@ import SancionesConfiguracion from "./pages/Contabilidad/SancionesConfiguracion"
 import SancionesVentas from "./pages/Contabilidad/SancionesVentas";
 import ExtraccionReportesCaja from "./pages/Contabilidad/ExtraccionReportesCaja";
 import ControlFinanciero from "./pages/Contabilidad/ControlFinanciero";
+import VentasContabilidad from "./pages/Contabilidad/Ventas";
 import { ROUTE_ALLOWED_ROLES, ROUTE_PERMISSIONS } from "./config/routePermissions";
 import { getDefaultRoute } from "./utils/getDefaultRoute";
 import {
@@ -145,6 +146,8 @@ const GhlDisponibilidadAsesores = lazy(() => import("./pages/GHL/DisponibilidadA
 const GhlHorariosFlujo = lazy(() => import("./pages/GHL/HorariosFlujo"));
 const GhlWorkflowsProgramados = lazy(() => import("./pages/GHL/WorkflowsProgramados"));
 const GhlDifusiones = lazy(() => import("./pages/GHL/Difusiones"));
+const GhlTiktok = lazy(() => import("./pages/GHL/Tiktok"));
+const VendedorTiktok = lazy(() => import("./pages/Vendedores/Tiktok"));
 const SolicitudesUphone = lazy(() => import("./pages/Uphone/SolicitudesUphone"));
 const GastoCombustible = lazy(() => import("./pages/Logistica/GastoCombustible"));
 const ReporteGestionesSupervisores = lazy(() => import("./pages/Supervisores/ReporteGestiones"));
@@ -457,6 +460,14 @@ function App() {
                   )}
                 />
                 <Route
+                  path="ghl/tiktok"
+                  element={protect(
+                    <Suspense fallback={<div className="p-4">Cargando...</div>}><GhlTiktok /></Suspense>,
+                    "/ghl/tiktok",
+                    ["admin", "administrador"],
+                  )}
+                />
+                <Route
                   path="uphone/solicitudes"
                   element={protect(
                     <Suspense fallback={<div className="p-4">Cargando...</div>}><SolicitudesUphone /></Suspense>,
@@ -660,6 +671,13 @@ function App() {
                     "/contabilidad/control-financiero",
                   )}
                 />
+                <Route
+                  path="contabilidad/ventas"
+                  element={protect(
+                    <VentasContabilidad />,
+                    "/contabilidad/ventas",
+                  )}
+                />
                 <Route path="tasks" element={protect(<TasksPage />, "/tasks")} />
                 <Route
                   path="sistemas/tareas"
@@ -744,6 +762,10 @@ function App() {
               <Route
                 path="vendedor/stock-por-agencias"
                 element={protect(<StockPorAgencias />, "/vendedor/stock-por-agencias")}
+              />
+              <Route
+                path="vendedor/tiktok"
+                element={protect(<Suspense fallback={<div className="p-4">Cargando...</div>}><VendedorTiktok /></Suspense>, "/vendedor/tiktok")}
               />
               <Route
                 path="capacitacion"
