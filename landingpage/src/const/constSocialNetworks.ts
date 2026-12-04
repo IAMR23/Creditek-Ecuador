@@ -1,3 +1,3 @@
-  export const FBURL = "https://www.facebook.com/creditekmatriz"
-  export const INS = "https://www.instagram.com/creditekcelularesytvs/"
-  export const TIKTOK = "https://www.tiktok.com/@creditekcelularesytvs?lang=es-419"
+  export const FBURL = "https://www.facebook.com/profile.php?id=61595042485046"
+  export const INS = "https://www.instagram.com/creditektac/"
+  export const TIKTOK = "https://www.tiktok.com/@creditek_tek"

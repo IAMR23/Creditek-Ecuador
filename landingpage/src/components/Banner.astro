@@ -4,7 +4,9 @@
     <div class="hero-text">
       <h1>
         Tu nuevo <span>celular</span> o <span>televisor</span> a Crédito directo,
-        <span class="credit-highlight">solo con tu cédula</span>
+        <span class="credit-line">
+          <span class="credit-highlight">solo con tu cédula</span>
+        </span>
       </h1>
 
       <p class="subtitle">
@@ -71,7 +73,7 @@
     min-height: 0;
     box-sizing: border-box;
     margin: auto;
-    padding: 7rem 3.5rem 0;
+    padding: clamp(5.5rem, 12vh, 7rem) 3.5rem 0;
     display: grid;
     grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
     align-items: center;
@@ -82,12 +84,12 @@
   .hero-text {
     position: relative;
     z-index: 2;
-    padding-bottom: 5rem;
+    padding-bottom: clamp(1.5rem, 8vh, 5rem);
   }
 
   .hero-text h1 {
     max-width: 720px;
-    font-size: clamp(3.5rem, 5.7vw, 6rem);
+    font-size: clamp(2.75rem, min(5.7vw, 9vh), 6rem);
     font-weight: 900;
     line-height: 0.98;
     letter-spacing: -0.045em;
@@ -98,15 +100,21 @@
     color: #38a430;
   }
 
-  .hero-text h1 .credit-highlight {
-    display: inline-block;
+  .hero-text h1 .credit-line {
+    display: block;
     margin-top: 0.18em;
-    padding: 0.12em 0.22em 0.16em;
+  }
+
+  .hero-text h1 .credit-highlight {
+    display: inline;
+    padding: 0.01em 0.18em 0.05em;
     background: #000;
     border-radius: 0.18em;
     color: #fff;
-    line-height: 1;
+    line-height: 1.28;
     letter-spacing: -0.035em;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
   }
 
   .subtitle {
@@ -175,8 +183,8 @@
   .hero-image {
     align-self: end;
     display: flex;
-    height: min(680px, calc(100vh - 5rem));
-    height: min(680px, calc(100dvh - 5rem));
+    height: min(640px, calc(100vh - 7rem));
+    height: min(640px, calc(100dvh - 7rem));
     min-height: 0;
     align-items: flex-end;
     justify-content: flex-end;
@@ -188,22 +196,24 @@
     height: 100%;
     object-fit: contain;
     object-position: right bottom;
-    transform: scale(1.07);
+    transform: scale(1);
     transform-origin: right bottom;
     filter: drop-shadow(0 24px 28px rgba(0, 0, 0, 0.22));
   }
 
   @media (max-width: 900px) {
     .hero {
+      height: auto;
+      min-height: 0;
       border-bottom-right-radius: 64px;
     }
 
     .hero-content {
-      height: 100%;
+      height: auto;
       min-height: 0;
       padding: 6.5rem 1.5rem 0;
       grid-template-columns: 1fr;
-      grid-template-rows: auto minmax(0, 1fr);
+      grid-template-rows: auto auto;
       gap: 0;
     }
 
@@ -225,7 +235,7 @@
     }
 
     .hero-image {
-      height: auto;
+      height: min(620px, 110vw);
       min-height: 0;
       justify-content: center;
       overflow: hidden;
@@ -233,7 +243,7 @@
 
     .hero-image img {
       object-position: center bottom;
-      transform: scale(1.04);
+      transform: scale(0.96);
       transform-origin: center bottom;
     }
   }
