@@ -5,7 +5,17 @@ const INTERVIEW_TAG = "agendada";
 const INTERVIEW_LINK =
   "https://api.leadconnectorhq.com/widget/booking/yZugQ0YEbwH5E3Op7OJ9";
 const INTERVIEW_MESSAGE =
-  `Hola, te saluda Alanis de CREDITEK. Hemos revisado tu perfil y nos ha resultado de gran interés, por lo que nos gustaría coordinar una entrevista para conocerte mejor y conversar sobre nuestra oportunidad laboral. Por favor agenda tu entrevista en el siguiente enlace: \n${INTERVIEW_LINK}`;
+  `¡Hola! 👋
+Te saluda Alanis del Departamento de Reclutamiento y Selección CREDITEK.
+
+Te comento que hemos revisado tu información y tu perfil nos resulta interesante. Por ello, queremos invitarte a una entrevista.
+Para ello por favor agenda tu entrevista en el siguiente enlace, en el horario que más se adapte a ti:
+
+
+*ENLACE DE AGENDAMIENTO* :
+${INTERVIEW_LINK}
+
+¡Te esperamos!`;
 
 const serviceError = (message, code, statusCode = 400) =>
   Object.assign(new Error(message), { code, statusCode });

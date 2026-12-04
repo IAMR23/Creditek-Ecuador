@@ -152,10 +152,20 @@ test("informa cuando el mensaje salio pero fallo la etiqueta agendada", async ()
   );
 });
 
-test("compone el saludo de Steeven antes del enlace de entrevista", () => {
+test("compone el mensaje de invitacion de Alanis con el enlace de entrevista", () => {
   assert.equal(
     INTERVIEW_MESSAGE,
-    `Hola, te saluda Steeven de CREDITEK. Hemos revisado tu perfil y nos ha resultado de gran interés, por lo que nos gustaría coordinar una entrevista para conocerte mejor y conversar sobre nuestra oportunidad laboral.\n\n${INTERVIEW_LINK}`,
+    `¡Hola! 👋
+Te saluda Alanis del Departamento de Reclutamiento y Selección CREDITEK.
+
+Te comento que hemos revisado tu información y tu perfil nos resulta interesante. Por ello, queremos invitarte a una entrevista.
+Para ello por favor agenda tu entrevista en el siguiente enlace, en el horario que más se adapte a ti:
+
+
+*ENLACE DE AGENDAMIENTO* :
+${INTERVIEW_LINK}
+
+¡Te esperamos!`,
   );
 });
 
