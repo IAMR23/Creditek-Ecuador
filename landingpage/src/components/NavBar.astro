@@ -15,7 +15,13 @@ const { solid = false } = Astro.props;
   >
     <div class="absolute left-4 flex items-center">
       <a href="/" aria-label="Ir al inicio de Creditek">
-        <img src="/Creditek_icono.svg" alt="Creditek" width="150" height="50" />
+        <img
+          class="navbar-logo"
+          src="/icono.jpg"
+          alt="Creditek"
+          width="130"
+          height="43"
+        />
       </a>
     </div>
 
@@ -100,6 +106,14 @@ const { solid = false } = Astro.props;
     transition: all 0.3s ease;
   }
 
+  .navbar-logo {
+    display: block;
+    width: 130px;
+    height: 43px;
+    border-radius: 12px;
+    object-fit: contain;
+  }
+
   .nav-link-line {
     display: block;
     line-height: 1.2;
@@ -121,21 +135,21 @@ const { solid = false } = Astro.props;
   }
 
   #navbar {
-    background-color: #38a430;
+    background-color: #000;
     backdrop-filter: blur(5px);
   }
 
   #navbar.solid {
-    background-color: #38a430;
+    background-color: #000;
   }
 
   #navbar.scrolled {
-    background-color: #38a430;
+    background-color: #000;
     box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
   }
 
   #mobile-menu {
-    background-color: #38a430;
+    background-color: #000;
   }
 </style>
 

@@ -57,6 +57,9 @@ const {
   points = [],
   faqs = [],
 } = Astro.props;
+
+const showWhatsappCta = ctaText.trim().toLocaleLowerCase("es") === "aplica ahora";
+const whatsappHref = "https://wa.me/593962581977?text=Hola%2C%20quiero%20m%C3%A1s%20informaci%C3%B3n%20sobre%20el%20cr%C3%A9dito%20directo.";
 ---
 
 <Layout title={title} description={description} canonical={canonical} image={image}>
@@ -105,6 +108,26 @@ const {
                 >
                   {ctaText}
                 </a>
+                {
+                  showWhatsappCta && (
+                    <a
+                      href={whatsappHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="whatsapp-cta"
+                      aria-label="Contactar por WhatsApp"
+                    >
+                      <img
+                        src="https://upload.wikimedia.org/wikipedia/commons/6/6b/WhatsApp.svg"
+                        alt=""
+                        width="48"
+                        height="48"
+                        loading="lazy"
+                        decoding="async"
+                      />
+                    </a>
+                  )
+                }
                 {
                   secondaryText && secondaryHref && (
                     <a
@@ -207,5 +230,33 @@ const {
     background: #c95608;
     transform: translateY(-2px);
     box-shadow: 0 14px 26px rgba(0, 0, 0, 0.26);
+  }
+
+  .whatsapp-cta {
+    display: inline-flex;
+    width: 58px;
+    height: 58px;
+    padding: 0;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 58px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: #fff;
+    text-decoration: none;
+    box-shadow: none;
+    transition: background-color 0.3s ease, transform 0.3s ease, box-shadow 0.3s ease;
+  }
+
+  .whatsapp-cta img {
+    width: 48px;
+    height: 48px;
+  }
+
+  .whatsapp-cta:hover {
+    background: transparent;
+    transform: translateY(-2px) scale(1.06);
+    box-shadow: none;
   }
 </style>

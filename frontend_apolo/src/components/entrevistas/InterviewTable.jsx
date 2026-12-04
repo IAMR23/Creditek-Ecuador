@@ -8,6 +8,7 @@ import {
   EllipsisVertical,
   FileDown,
   PhoneCall,
+  Send,
   UserPlus,
 } from "lucide-react";
 import {
@@ -188,6 +189,8 @@ function IncorporationAgencyCell({ interview, showLabel = false }) {
 function InterviewActions({
   interview,
   onSchedule,
+  onSendInterview,
+  sendingInterviewId,
   onView,
   onDownloadContract,
   downloadingContractId,
@@ -205,6 +208,7 @@ function InterviewActions({
 }) {
   const scheduled = Boolean(interview.fechaEntrevista);
   const postInterviewMode = selectedMode || trainingMode;
+  const sendingInterview = sendingInterviewId === interview.id;
   const downloadingContract = downloadingContractId === interview.id;
   const checkingUser = checkingUserCandidateId === interview.id;
   const userExists =
@@ -217,13 +221,26 @@ function InterviewActions({
   return (
     <div className="flex flex-wrap items-center justify-end gap-2">
       {!postInterviewMode && (
-        <button
-          type="button"
-          onClick={() => onSchedule(interview)}
-          className="rounded-lg px-2 py-1.5 text-xs font-extrabold text-orange-600 transition hover:bg-orange-50"
-        >
-          {scheduled ? "Reprogramar" : "Agendar"}
-        </button>
+        <>
+          <button
+            type="button"
+            onClick={() => onSchedule(interview)}
+            className="rounded-lg px-2 py-1.5 text-xs font-extrabold text-orange-600 transition hover:bg-orange-50"
+          >
+            {scheduled ? "Reprogramar" : "Agendar"}
+          </button>
+          <button
+            type="button"
+            onClick={() => onSendInterview(interview)}
+            disabled={sendingInterview}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-orange-600 px-2 py-1.5 text-xs font-extrabold text-white transition hover:bg-orange-700 disabled:cursor-not-allowed disabled:opacity-60"
+            aria-label={`Mandar para entrevista a ${getCandidateName(interview)}`}
+            title="Mandar para entrevista"
+          >
+            <Send size={14} />
+            {sendingInterview ? "Enviando..." : "Mandar para entrevista"}
+          </button>
+        </>
       )}
       {postInterviewMode && (
         <>

@@ -14,6 +14,7 @@ import ControlAsistencia from "./ControlAsistencia";
 import {
   getCandidateIdentification,
   getCandidateName,
+  getCandidatePhone,
   getInterviewDateRange,
   INTERVIEW_STATUS,
 } from "../../utils/interviews";
@@ -77,6 +78,7 @@ export default function Entrevistas({ modo = "entrevista" }) {
   const [drawerCandidate, setDrawerCandidate] = useState(null);
   const [drawerCandidates, setDrawerCandidates] = useState([]);
   const [loadingCandidatePicker, setLoadingCandidatePicker] = useState(false);
+  const [sendingInterviewId, setSendingInterviewId] = useState(null);
   const [downloadingContractId, setDownloadingContractId] = useState(null);
   const [createUserCandidate, setCreateUserCandidate] = useState(null);
   const [roles, setRoles] = useState([]);
@@ -273,6 +275,73 @@ export default function Entrevistas({ modo = "entrevista" }) {
       timer: 1600,
       showConfirmButton: false,
     });
+  };
+
+  const sendInterviewLink = async (interview) => {
+    const name = getCandidateName(interview);
+    const phone = getCandidatePhone(interview);
+
+    if (!phone || phone === "-") {
+      await Swal.fire({
+        icon: "warning",
+        title: "Teléfono no disponible",
+        text: "El postulante no tiene un número registrado para enviar la entrevista.",
+        confirmButtonColor: "#f97316",
+      });
+      return;
+    }
+
+    const result = await Swal.fire({
+      icon: "question",
+      title: "Mandar para entrevista",
+      text: `Se enviará el enlace de entrevista a ${name}. Teléfono: ${phone}`,
+      input: "select",
+      inputLabel: "Instancia de salida",
+      inputOptions: {
+        1: "WA#1",
+        2: "WA#2",
+        3: "WA#3",
+        4: "WA#4",
+        5: "WA#5",
+        6: "WA#6",
+        7: "WA#7",
+        8: "WA#8",
+        9: "WA#9",
+        10: "WA#10",
+      },
+      inputValue: "10",
+      showCancelButton: true,
+      confirmButtonColor: "#059669",
+      cancelButtonColor: "#64748b",
+      confirmButtonText: "Enviar enlace",
+      cancelButtonText: "Cancelar",
+    });
+
+    if (!result.isConfirmed) return;
+
+    try {
+      setSendingInterviewId(interview.id);
+      setError("");
+      const response = await api.post(
+        `/api/postulaciones/${interview.id}/enviar-entrevista`,
+        { instanceIndex: Number(result.value) },
+      );
+      await Swal.fire({
+        icon: "success",
+        title: "Entrevista enviada",
+        text: response.data?.message || "El enlace fue enviado correctamente.",
+        timer: 1800,
+        showConfirmButton: false,
+      });
+    } catch (requestError) {
+      const message =
+        requestError.response?.data?.message ||
+        "No se pudo enviar el enlace de entrevista.";
+      setError(message);
+      await Swal.fire("No se pudo enviar", message, "error");
+    } finally {
+      setSendingInterviewId(null);
+    }
   };
 
   const viewInterview = async (interview) => {
@@ -883,6 +952,8 @@ export default function Entrevistas({ modo = "entrevista" }) {
             pagination={pagination}
             onPageChange={setPage}
             onSchedule={openDrawerForCandidate}
+            onSendInterview={sendInterviewLink}
+            sendingInterviewId={sendingInterviewId}
             onView={viewInterview}
             onDownloadContract={downloadTrainingAgreement}
             downloadingContractId={downloadingContractId}
