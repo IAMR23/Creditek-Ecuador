@@ -89,6 +89,7 @@ const GhlClientesPisoConfiguracion = require('./GhlClientesPisoConfiguracion');
 const GhlClientesPisoLote = require('./GhlClientesPisoLote');
 const GhlClientesPisoDetalle = require('./GhlClientesPisoDetalle');
 const GhlClientesPisoMensaje = require('./GhlClientesPisoMensaje');
+const GhlTiktokConfiguracion = require('./GhlTiktokConfiguracion');
 const TiktokLista = require('./TiktokLista');
 const TiktokCliente = require('./TiktokCliente');
 const ComisionConfiguracion = require('./ComisionConfiguracion');
@@ -1487,6 +1488,7 @@ GhlDifusionEjecucion.hasMany(GhlDifusionEjecucionDetalle, { foreignKey: "ejecuci
 GhlDifusionEjecucionDetalle.belongsTo(GhlDifusionEjecucion, { foreignKey: "ejecucionId", as: "ejecucion" });
 GhlDifusionEjecucion.belongsTo(Usuario, { foreignKey: "creadoPorId", as: "creadoPor" });
 GhlClientesPisoConfiguracion.belongsTo(Usuario, { foreignKey: "actualizadoPorId", as: "actualizadoPor" });
+GhlTiktokConfiguracion.belongsTo(Usuario, { foreignKey: "actualizadoPorId", as: "actualizadoPor" });
 GhlClientesPisoMensaje.belongsTo(Usuario, { foreignKey: "creadoPorId", as: "creadoPor" });
 GhlClientesPisoMensaje.belongsTo(Usuario, { foreignKey: "actualizadoPorId", as: "actualizadoPor" });
 GhlClientesPisoLote.hasMany(GhlClientesPisoDetalle, { foreignKey: "loteId", as: "detalles" });

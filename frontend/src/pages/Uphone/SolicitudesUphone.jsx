@@ -158,6 +158,14 @@ const createSolicitudFilters = (preset = "all", usuariosUphone = [], agencia = "
   };
 };
 
+const dashboardFiltersAreEqual = (left, right) =>
+  left.preset === right.preset
+  && left.fechaDesde === right.fechaDesde
+  && left.fechaHasta === right.fechaHasta
+  && left.agencia === right.agencia
+  && left.usuariosUphone.length === right.usuariosUphone.length
+  && left.usuariosUphone.every((usuario, index) => usuario === right.usuariosUphone[index]);
+
 const getErrorMessage = (error, fallback) =>
   error.response?.data?.message || error.message || fallback;
 
@@ -249,22 +257,20 @@ const UserMultiSelect = ({ users, selected, onChange, inputId }) => {
 const DashboardDateFilters = ({
   filters,
   onChange,
-  onSubmit,
   onPreset,
   today,
   users,
   agencies,
 }) => (
-  <form
-    onSubmit={onSubmit}
-    className="space-y-4 rounded-xl border border-teal-200 bg-white p-4 shadow-sm"
-  >
+  <div className="space-y-4 rounded-xl border border-teal-200 bg-white p-4 shadow-sm">
     <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
       <div className="flex items-start gap-3">
         <span className="rounded-xl bg-teal-50 p-2.5 text-teal-600"><CalendarDays size={21} /></span>
         <div>
           <h2 className="text-sm font-bold text-slate-900">Filtros del dashboard</h2>
-          <p className="mt-0.5 text-xs text-slate-500">El periodo, las agencias y los usuarios se aplican a todos los indicadores y gráficas.</p>
+          <p className="mt-0.5 text-xs text-slate-500">
+            Los cambios se aplican automáticamente a todos los indicadores y gráficas.
+          </p>
         </div>
       </div>
       <div className="flex flex-wrap gap-2">
@@ -285,7 +291,7 @@ const DashboardDateFilters = ({
       </div>
     </div>
 
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(190px,0.8fr)_minmax(280px,1.2fr)_160px_160px_auto] xl:items-end">
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(190px,0.8fr)_minmax(280px,1.2fr)_160px_160px] xl:items-end">
       <label className="text-xs font-semibold text-slate-600">
         Agencia
         <select
@@ -330,14 +336,13 @@ const DashboardDateFilters = ({
           className="mt-1 h-10 w-full rounded-lg border border-slate-300 px-3 text-sm outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-100"
         />
       </label>
-      <button
-        type="submit"
-        className="h-10 rounded-lg bg-slate-900 px-5 text-sm font-bold text-white hover:bg-slate-700"
-      >
-        Aplicar filtros
-      </button>
     </div>
-  </form>
+    {filters.fechaDesde > filters.fechaHasta && (
+      <p className="text-xs font-semibold text-rose-600">
+        La fecha inicial no puede ser posterior a la fecha final.
+      </p>
+    )}
+  </div>
 );
 
 const ReporteComercialTable = ({ titulo, filas, claveEtiqueta, etiquetaColumna, total }) => (
@@ -359,7 +364,14 @@ const ReporteComercialTable = ({ titulo, filas, claveEtiqueta, etiquetaColumna, 
         <tbody className="divide-y divide-slate-100">
           {filas.map((item) => (
             <tr key={item[claveEtiqueta]} className="hover:bg-slate-50/80">
-              <td className="px-4 py-3 font-semibold text-slate-800">{item[claveEtiqueta]}</td>
+              <td className="px-4 py-3 font-semibold text-slate-800">
+                {item[claveEtiqueta]}
+                {item.agenciaRve && (
+                  <p className="text-[11px] font-normal text-slate-500">
+                    Ventas RVE: {item.agenciaRve}
+                  </p>
+                )}
+              </td>
               <td className="px-4 py-3 text-right text-slate-700">{numberFormatter.format(item.aprobadasSinVenta)}</td>
               <td className="px-4 py-3 text-right font-semibold text-rose-700">{numberFormatter.format(item.denegadas)}</td>
               <td className="px-4 py-3 text-right font-semibold text-sky-700">{numberFormatter.format(item.ventas)}</td>
@@ -467,7 +479,8 @@ const DashboardPanel = ({ dashboard, loading }) => {
           <div>
             <h2 className="text-sm font-bold text-slate-900">Reporte comercial</h2>
             <p className="text-xs text-slate-500">
-              Piso agrupa Matriz, Caupicho y Sangolquí; Call Center corresponde a Chillogallo.
+              Las solicitudes aprobadas provienen de Uphone y las ventas activas se cuentan desde RVE.
+              Equivalencias: Matriz = Nueva Aurora, Caupicho = Caupicho, Sangolquí = Sangolqui y Chillogallo = Martha Bucaram.
             </p>
           </div>
         </div>
@@ -775,6 +788,25 @@ export default function SolicitudesUphone() {
     loadData();
   }, [loadData]);
 
+  useEffect(() => {
+    if (
+      !dashboardFilters.fechaDesde
+      || !dashboardFilters.fechaHasta
+      || dashboardFilters.fechaDesde > dashboardFilters.fechaHasta
+    ) {
+      return undefined;
+    }
+
+    const debounceId = window.setTimeout(() => {
+      setAppliedDashboardFilters((current) =>
+        dashboardFiltersAreEqual(current, dashboardFilters)
+          ? current
+          : dashboardFilters);
+    }, 500);
+
+    return () => window.clearTimeout(debounceId);
+  }, [dashboardFilters]);
+
   const applyFilters = (event) => {
     event.preventDefault();
     if (
@@ -892,19 +924,6 @@ export default function SolicitudesUphone() {
     }
   };
 
-  const applyDashboardFilters = (event) => {
-    event.preventDefault();
-    if (dashboardFilters.fechaDesde > dashboardFilters.fechaHasta) {
-      Swal.fire(
-        "Rango de fechas inválido",
-        "La fecha inicial no puede ser posterior a la fecha final.",
-        "warning",
-      );
-      return;
-    }
-    setAppliedDashboardFilters(dashboardFilters);
-  };
-
   const applyDashboardPreset = (preset) => {
     const nextFilters = createDashboardFilters(
       preset,
@@ -912,7 +931,6 @@ export default function SolicitudesUphone() {
       dashboardFilters.agencia,
     );
     setDashboardFilters(nextFilters);
-    setAppliedDashboardFilters(nextFilters);
   };
 
   const uploadFile = async (event) => {
@@ -1282,7 +1300,6 @@ export default function SolicitudesUphone() {
             <DashboardDateFilters
               filters={dashboardFilters}
               onChange={setDashboardFilters}
-              onSubmit={applyDashboardFilters}
               onPreset={applyDashboardPreset}
               today={getTodayInEcuador()}
               users={data.dashboard?.usuarios || []}

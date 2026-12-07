@@ -107,6 +107,15 @@ cuando tiene una fecha de contrato util, distinta de valores como `NO APLICA`,
 `N/A`, `S/N`, `SIN FECHA` o `PENDIENTE`. El mismo conteo se incluye en cada
 elemento de `dashboard.agencias`.
 
+`dashboard.reporteComercial` separa las fuentes: las solicitudes aprobadas y
+denegadas salen de Uphone, mientras `ventas` cuenta los detalles de ventas
+activas registrados en RVE dentro del mismo periodo, igual que el dashboard de
+ventas. El contrato aprobado permanece
+como solicitud aprobada y no incrementa `ventas`. Para cruzar las agencias se
+usan estas equivalencias: Matriz = Nueva Aurora, Caupicho = Caupicho,
+Sangolqui = Sangolqui y Chillogallo = Martha Bucaram. Los filtros de usuarios
+se aplican mediante `usuarios.usuarioUphone`.
+
 La tabla, los totales, el dashboard (incluidos vendedores y telefonos) y la
 exportacion aplican la misma prioridad por cedula normalizada. Si un cliente
 tiene un contrato aprobado, solo se muestra y contabiliza ese contrato; las

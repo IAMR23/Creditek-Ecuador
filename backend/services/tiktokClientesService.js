@@ -6,8 +6,10 @@ const Usuario = require("../models/Usuario");
 const UsuarioAgencia = require("../models/UsuarioAgencia");
 const Agencia = require("../models/Agencia");
 const GhlDifusionMensaje = require("../models/GhlDifusionMensaje");
+const GhlTiktokConfiguracion = require("../models/GhlTiktokConfiguracion");
 const queueService = require("./ghlBroadcastQueueService");
 const broadcastScheduler = require("./ghlBroadcastScheduler");
+const { normalizeInstanceIndexes } = require("./ghlBroadcastService");
 
 const MAX_CLIENTES = 100;
 
@@ -41,6 +43,29 @@ const normalizeCedula = (value) => {
   return cedula;
 };
 
+const getCurrentDateEcuador = () => {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Guayaquil",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+  return `${values.year}-${values.month}-${values.day}`;
+};
+
+const normalizeListDate = (value) => {
+  const fecha = String(value || getCurrentDateEcuador()).trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) {
+    throw serviceError("La fecha de la lista no es valida", "TIKTOK_LIST_DATE_INVALID");
+  }
+  const parsed = new Date(`${fecha}T00:00:00.000Z`);
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== fecha) {
+    throw serviceError("La fecha de la lista no es valida", "TIKTOK_LIST_DATE_INVALID");
+  }
+  return fecha;
+};
+
 const includeRelations = [
   { model: TiktokCliente, as: "clientes", attributes: ["id", "telefono", "cedula", "createdAt"] },
   { model: Usuario, as: "creadoPor", attributes: ["id", "nombre", "email"] },
@@ -57,6 +82,7 @@ const serialize = (row) => {
   return {
     id: String(value.id),
     nombre: value.nombre,
+    fecha: /^\d{4}-\d{2}-\d{2}$/.test(value.nombre) ? value.nombre : null,
     creadoPor: value.creadoPor || null,
     agencia: value.usuarioAgencia?.agencia || null,
     clientes: (value.clientes || []).map((cliente) => ({ ...cliente, id: String(cliente.id) })),
@@ -81,21 +107,122 @@ const normalizeClients = (clientes) => {
   return [...unique.values()];
 };
 
+const normalizeAutomationConfig = (input = {}) => {
+  const mensajeIds = [...new Set((Array.isArray(input.mensajeIds) ? input.mensajeIds : [])
+    .map(Number)
+    .filter((id) => Number.isInteger(id) && id > 0))];
+  const instanceIndexes = Array.isArray(input.instanceIndexes) && input.instanceIndexes.length
+    ? normalizeInstanceIndexes(input.instanceIndexes)
+    : [];
+  const batchSize = Number(input.batchSize || 3);
+  const intervalMinutes = Number(input.intervalMinutes || 5);
+  if (mensajeIds.length > 10) {
+    throw serviceError("Seleccione hasta 10 mensajes", "TIKTOK_AUTOMATION_MESSAGE_LIMIT");
+  }
+  if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 20) {
+    throw serviceError("La cantidad por lote debe estar entre 1 y 20", "TIKTOK_AUTOMATION_RATE_INVALID");
+  }
+  if (!Number.isInteger(intervalMinutes) || intervalMinutes < 1 || intervalMinutes > 1440) {
+    throw serviceError("El intervalo debe estar entre 1 y 1440 minutos", "TIKTOK_AUTOMATION_RATE_INVALID");
+  }
+  return {
+    activo: Boolean(input.activo),
+    mensajeIds,
+    instanceIndexes,
+    batchSize,
+    intervalMinutes,
+  };
+};
+
+async function getAutomationConfiguration() {
+  const [row] = await GhlTiktokConfiguracion.findOrCreate({
+    where: { id: 1 },
+    defaults: { id: 1 },
+  });
+  return row.toJSON();
+}
+
+async function saveAutomationConfiguration(input, userId) {
+  const values = normalizeAutomationConfig(input);
+  if (values.activo && !values.mensajeIds.length) {
+    throw serviceError("Seleccione al menos un mensaje guardado", "TIKTOK_AUTOMATION_MESSAGES_REQUIRED");
+  }
+  if (values.activo && !values.instanceIndexes.length) {
+    throw serviceError("Seleccione al menos una instancia de salida", "TIKTOK_AUTOMATION_INSTANCES_REQUIRED");
+  }
+  const messageCount = values.mensajeIds.length
+    ? await GhlDifusionMensaje.count({ where: { id: { [Op.in]: values.mensajeIds } } })
+    : 0;
+  if (messageCount !== values.mensajeIds.length) {
+    throw serviceError("Uno de los mensajes seleccionados ya no existe", "TIKTOK_MESSAGE_NOT_FOUND", 404);
+  }
+  const [row] = await GhlTiktokConfiguracion.findOrCreate({
+    where: { id: 1 },
+    defaults: { id: 1 },
+  });
+  await row.update({ ...values, actualizadoPorId: userId });
+  return row.toJSON();
+}
+
+async function triggerAutomation(listaId, fallbackUserId) {
+  const config = await getAutomationConfiguration();
+  if (!config.activo) return { estado: "inactiva" };
+  const [clientes, messageRows] = await Promise.all([
+    TiktokCliente.findAll({ where: { listaId }, order: [["id", "ASC"]] }),
+    GhlDifusionMensaje.findAll({ where: { id: { [Op.in]: config.mensajeIds } } }),
+  ]);
+  const messagesById = new Map(messageRows.map((message) => [Number(message.id), message]));
+  const messages = config.mensajeIds.map((id) => messagesById.get(Number(id))?.contenido).filter(Boolean);
+  if (messages.length !== config.mensajeIds.length) {
+    throw serviceError("Uno de los mensajes configurados ya no existe", "TIKTOK_MESSAGE_NOT_FOUND", 404);
+  }
+  if (!clientes.length) return { estado: "sin_destinatarios" };
+  const execution = await queueService.createExecution({
+    confirmation: "ENVIAR",
+    phoneNumbers: clientes.map((cliente) => cliente.telefono),
+    messages,
+    instanceIndexes: config.instanceIndexes,
+    batchSize: config.batchSize,
+    intervalMinutes: config.intervalMinutes,
+  }, config.actualizadoPorId || fallbackUserId, { tagName: "tiktok" });
+  setImmediate(() => broadcastScheduler.tick().catch((error) => {
+    console.error("Error iniciando automatizacion TikTok:", {
+      executionId: execution.id,
+      code: error.code,
+      message: error.message,
+    });
+  }));
+  return { estado: "encolada", ejecucionId: execution.id };
+}
+
 async function createList(input, user) {
-  const nombre = String(input?.nombre || "").trim().replace(/\s+/g, " ").slice(0, 120);
-  if (nombre.length < 3) throw serviceError("El nombre de la lista debe tener al menos 3 caracteres", "TIKTOK_LIST_NAME_INVALID");
+  const fecha = normalizeListDate(input?.fecha ?? input?.nombre);
   if (!user?.usuarioAgenciaId) throw serviceError("Usuario sin agencia activa", "TIKTOK_USER_AGENCY_REQUIRED", 403);
   const clientes = normalizeClients(input?.clientes);
   const row = await sequelize.transaction(async (transaction) => {
     const lista = await TiktokLista.create({
-      nombre,
+      nombre: fecha,
       creadoPorId: user.id,
       usuarioAgenciaId: user.usuarioAgenciaId,
     }, { transaction });
     await TiktokCliente.bulkCreate(clientes.map((cliente) => ({ ...cliente, listaId: lista.id })), { transaction });
     return lista;
   });
-  return getList(row.id, { ownerId: user.id });
+  const lista = await getList(row.id, { ownerId: user.id });
+  try {
+    lista.automatizacion = await triggerAutomation(row.id, user.id);
+  } catch (error) {
+    console.error("No se pudo encolar la automatizacion TikTok:", {
+      listaId: row.id,
+      code: error.code,
+      message: error.message,
+    });
+    lista.automatizacion = {
+      estado: "error",
+      mensaje: error.message || "No se pudo iniciar la automatizacion",
+    };
+  }
+  return lista;
 }
 
 async function listLists({ ownerId = null } = {}) {
@@ -143,4 +270,17 @@ async function send(input, userId) {
   return execution;
 }
 
-module.exports = { MAX_CLIENTES, createList, getList, listLists, normalizeCedula, normalizePhone, send };
+module.exports = {
+  MAX_CLIENTES,
+  createList,
+  getAutomationConfiguration,
+  getList,
+  listLists,
+  normalizeCedula,
+  normalizeListDate,
+  normalizePhone,
+  normalizeAutomationConfig,
+  saveAutomationConfiguration,
+  send,
+  triggerAutomation,
+};

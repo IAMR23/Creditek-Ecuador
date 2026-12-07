@@ -66,12 +66,26 @@ describePostgres("prioridad Uphone con PostgreSQL", () => {
       );
       INSERT INTO usuarios VALUES (1, 'Vendedor Norte', 'USER2026'), (2, 'Vendedor Sur', 'OTRO2026')
         ON CONFLICT DO NOTHING;
+      CREATE TABLE IF NOT EXISTS agencias (
+        id integer PRIMARY KEY, nombre text
+      );
+      CREATE TABLE IF NOT EXISTS usuario_agencia (
+        id integer PRIMARY KEY, "usuarioId" integer, "agenciaId" integer
+      );
+      CREATE TABLE IF NOT EXISTS ventas (
+        id integer PRIMARY KEY, "usuarioAgenciaId" integer, fecha date, activo boolean
+      );
+      CREATE TABLE IF NOT EXISTS detalle_ventas (
+        id integer PRIMARY KEY, "ventaId" integer
+      );
     `);
     await model.sync();
   });
 
   beforeEach(async () => {
-    await sequelize.query("TRUNCATE uphone_solicitudes RESTART IDENTITY");
+    await sequelize.query(
+      "TRUNCATE uphone_solicitudes, detalle_ventas, ventas RESTART IDENTITY",
+    );
   });
 
   afterAll(async () => {

@@ -1,7 +1,7 @@
 jest.mock("../models/GhlClientesPisoConfiguracion", () => ({ findByPk: jest.fn() }));
 jest.mock("../models/GhlClientesPisoLote", () => ({}));
-jest.mock("../models/GhlClientesPisoDetalle", () => ({ findOne: jest.fn() }));
-jest.mock("../models/GhlDifusionEjecucionDetalle", () => ({}));
+jest.mock("../models/GhlClientesPisoDetalle", () => ({ findAndCountAll: jest.fn(), findOne: jest.fn() }));
+jest.mock("../models/GhlDifusionEjecucionDetalle", () => ({ findAll: jest.fn() }));
 jest.mock("../models/GhlDifusionEjecucion", () => ({}));
 jest.mock("../models/GhlClientesPisoMensaje", () => ({
   create: jest.fn(),
@@ -11,6 +11,7 @@ jest.mock("../models/GhlClientesPisoMensaje", () => ({
 }));
 jest.mock("./ghlBroadcastQueueService", () => ({}));
 jest.mock("./uphoneSolicitudesService", () => ({
+  SOLICITUDES_VIGENTES_CTE: "WITH solicitudes_vigentes AS (SELECT * FROM uphone_solicitudes)",
   clasificarResultado: (estadoContrato, estado) => /APROBAD/i.test(estadoContrato || estado || "") ? "aprobadas" : "otros",
   normalizarCedula: (value) => String(value || "").replace(/\D/g, ""),
   normalizarEncabezado: (value) => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toUpperCase(),
@@ -98,5 +99,33 @@ describe("clientes piso", () => {
     Mensaje.findByPk.mockResolvedValue({ id: 7, destroy: jest.fn() });
     Configuracion.findByPk.mockResolvedValue({ mensajeIds: [7] });
     await expect(service.deleteMessage(7)).rejects.toMatchObject({ code: "GHL_FLOOR_MESSAGE_IN_USE", statusCode: 409 });
+  });
+
+  test("lista la base paginada y marca solamente los envios confirmados", async () => {
+    const query = jest.fn()
+      .mockResolvedValueOnce([{ total: 2 }])
+      .mockResolvedValueOnce([
+        { id: 1, cliente: "Enviado", telefono: "0991111111", estadoEnvio: "sent", instanceIndex: 2 },
+        { id: 2, cliente: "Pendiente", telefono: "0992222222", estadoEnvio: "pending", instanceIndex: 3 },
+      ]);
+
+    const result = await service.listSentBase(
+      { desde: "2026-12-01", hasta: "2026-12-07", estadoEnvio: "enviado", page: 1, pageSize: 20 },
+      { query },
+    );
+    expect(result.pagination).toMatchObject({ pageSize: 20, total: 2 });
+    expect(result.registros.map((item) => item.yaEnviado)).toEqual([true, false]);
+    expect(result.registros[0]).toMatchObject({ estadoEnvio: "sent", instanceIndex: 2 });
+    expect(query.mock.calls[0][0]).toMatch(/q\.estado = 'sent'/);
+    expect(query.mock.calls[0][0]).toMatch(/FROM clientes_agencias s/);
+    expect(query.mock.calls[0][0]).toMatch(/MATRIZ/);
+    expect(query.mock.calls[0][0]).toMatch(/CAUPICHO/);
+    expect(query.mock.calls[0][0]).toMatch(/SANGOLQUI/);
+    expect(query.mock.calls[0][0]).toMatch(/NOT IN \('0999999999', '9999999999', '593999999999'\)/);
+  });
+
+  test("rechaza intervalos de fechas invertidos en la base", async () => {
+    await expect(service.listSentBase({ desde: "2026-12-08", hasta: "2026-12-01" }))
+      .rejects.toMatchObject({ code: "GHL_FLOOR_HISTORY_RANGE_INVALID" });
   });
 });

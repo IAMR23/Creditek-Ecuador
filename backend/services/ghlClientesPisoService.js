@@ -14,6 +14,7 @@ const {
 } = require("./ghlBroadcastService");
 const { getGhlConfig, createGhlClient, requestGhl, toId } = require("./ghlService");
 const {
+  SOLICITUDES_VIGENTES_CTE,
   clasificarResultado,
   normalizarCedula,
   normalizarEncabezado,
@@ -457,6 +458,132 @@ async function listBatches({ page = 1, pageSize = 10 } = {}) {
   };
 }
 
+const normalizeHistoryDate = (value, label) => {
+  if (!value) return null;
+  const date = String(value).trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    throw serviceError(`${label} no es valida`, "GHL_FLOOR_HISTORY_DATE_INVALID");
+  }
+  const parsed = new Date(`${date}T00:00:00.000Z`);
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) {
+    throw serviceError(`${label} no es valida`, "GHL_FLOOR_HISTORY_DATE_INVALID");
+  }
+  return date;
+};
+
+async function listSentBase({ desde, hasta, estadoEnvio = "todos", page = 1, pageSize = 10 } = {}, dependencies = {}) {
+  const startDate = normalizeHistoryDate(desde, "La fecha inicial");
+  const endDate = normalizeHistoryDate(hasta, "La fecha final");
+  if (startDate && endDate && startDate > endDate) {
+    throw serviceError("La fecha inicial no puede ser posterior a la fecha final", "GHL_FLOOR_HISTORY_RANGE_INVALID");
+  }
+  const safePage = Math.max(1, Number(page) || 1);
+  const requestedSize = Number(pageSize) || 10;
+  const safeSize = [10, 20, 50, 100].includes(requestedSize) ? requestedSize : 10;
+  const normalizedStatus = String(estadoEnvio || "todos").trim().toLowerCase();
+  if (!["todos", "enviado", "no_enviado"].includes(normalizedStatus)) {
+    throw serviceError("El estado de envio no es valido", "GHL_FLOOR_HISTORY_STATUS_INVALID");
+  }
+  const conditions = [];
+  const replacements = {
+    limit: safeSize,
+    offset: (safePage - 1) * safeSize,
+  };
+  if (startDate) {
+    conditions.push('s."fechaOrigen" >= :desde');
+    replacements.desde = startDate;
+  }
+  if (endDate) {
+    conditions.push('s."fechaOrigen" <= :hasta');
+    replacements.hasta = endDate;
+  }
+  if (normalizedStatus === "enviado") conditions.push("q.estado = 'sent'");
+  if (normalizedStatus === "no_enviado") conditions.push("COALESCE(q.estado, d.estado, 'not_processed') <> 'sent'");
+  const whereSql = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
+  const query = dependencies.query || ((sql, options) => sequelize.query(sql, options));
+  const sourceCte = `
+    ${SOLICITUDES_VIGENTES_CTE}, clientes_reporte AS (
+      SELECT
+        s.*,
+        COALESCE(
+          s."fechaSolicitudDia",
+          (s."fechaSolicitud" AT TIME ZONE 'America/Guayaquil')::date
+        ) AS "fechaOrigen",
+        COALESCE(NULLIF(BTRIM(s.distribuidor), ''), NULLIF(BTRIM(s.matriz), '')) AS "agenciaOrigen",
+        TRANSLATE(
+          UPPER(COALESCE(NULLIF(BTRIM(s.distribuidor), ''), NULLIF(BTRIM(s.matriz), ''))),
+          'ÁÉÍÓÚÜÑ',
+          'AEIOUUN'
+        ) AS "agenciaNormalizada"
+      FROM solicitudes_vigentes s
+    ), clientes_agencias AS (
+      SELECT
+        s.*,
+        CASE
+          WHEN s."agenciaNormalizada" LIKE '%MATRIZ%' THEN 'Matriz'
+          WHEN s."agenciaNormalizada" LIKE '%CAUPICHO%' THEN 'Caupicho'
+          WHEN s."agenciaNormalizada" LIKE '%SANGOLQUI%' THEN 'Sangolquí'
+          ELSE s."agenciaOrigen"
+        END AS "agenciaReporte"
+      FROM clientes_reporte s
+      WHERE (
+        s."agenciaNormalizada" LIKE '%MATRIZ%'
+        OR s."agenciaNormalizada" LIKE '%CAUPICHO%'
+        OR s."agenciaNormalizada" LIKE '%SANGOLQUI%'
+      )
+        AND REGEXP_REPLACE(
+          COALESCE(NULLIF(BTRIM(s."telefonoSolicitud"), ''), NULLIF(BTRIM(s."telefonoContrato"), ''), ''),
+          '[^0-9]',
+          '',
+          'g'
+        ) NOT IN ('0999999999', '9999999999', '593999999999')
+    )
+  `;
+  const fromSql = `
+    FROM clientes_agencias s
+    LEFT JOIN ghl_clientes_piso_detalles d ON d."solicitudId" = s.id
+    LEFT JOIN ghl_clientes_piso_lotes l ON l.id = d."loteId"
+    LEFT JOIN ghl_difusion_ejecucion_detalles q
+      ON q."ejecucionId" = l."ejecucionId" AND q."contactId" = d."contactId"
+    ${whereSql}
+  `;
+  const [countRows, rows] = await Promise.all([
+    query(`${sourceCte} SELECT COUNT(*)::integer AS total ${fromSql}`, {
+      replacements,
+      type: QueryTypes.SELECT,
+    }),
+    query(`${sourceCte}
+      SELECT
+        s.id, s."fechaOrigen", s.cliente, s.cedula,
+        COALESCE(NULLIF(BTRIM(s."telefonoSolicitud"), ''), NULLIF(BTRIM(s."telefonoContrato"), '')) AS telefono,
+        s."agenciaReporte" AS agencia,
+        COALESCE(q."instanceIndex", d."instanceIndex") AS "instanceIndex",
+        COALESCE(d."syncStatus", 'pending') AS "syncStatus",
+        COALESCE(q.estado, d.estado, 'not_processed') AS "estadoEnvio",
+        COALESCE(q."sendError", d.motivo) AS "errorEnvio",
+        s."createdAt", q."processedAt"
+      ${fromSql}
+      ORDER BY s."fechaOrigen" DESC NULLS LAST, s.id DESC
+      LIMIT :limit OFFSET :offset
+    `, { replacements, type: QueryTypes.SELECT }),
+  ]);
+  const registros = rows.map((detail) => ({
+    ...detail,
+    id: String(detail.id),
+    yaEnviado: detail.estadoEnvio === "sent",
+  }));
+  const total = Number(countRows[0]?.total) || 0;
+  return {
+    registros,
+    pagination: {
+      page: safePage,
+      pageSize: safeSize,
+      total,
+      totalPages: Math.max(1, Math.ceil(total / safeSize)),
+    },
+  };
+}
+
 async function getBatch(id) {
   const lot = await Lote.findByPk(id, { include: [{ model: Detalle, as: "detalles", required: false }] });
   if (!lot) throw serviceError("Lote de clientes piso no encontrado", "GHL_FLOOR_BATCH_NOT_FOUND", 404);
@@ -500,6 +627,7 @@ module.exports = {
   listBatches,
   listDetectedAgencies,
   listMessages,
+  listSentBase,
   loadSourceRows,
   normalizeConfig,
   prepareCandidates,

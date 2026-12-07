@@ -146,7 +146,6 @@ const GhlDisponibilidadAsesores = lazy(() => import("./pages/GHL/DisponibilidadA
 const GhlHorariosFlujo = lazy(() => import("./pages/GHL/HorariosFlujo"));
 const GhlWorkflowsProgramados = lazy(() => import("./pages/GHL/WorkflowsProgramados"));
 const GhlDifusiones = lazy(() => import("./pages/GHL/Difusiones"));
-const GhlTiktok = lazy(() => import("./pages/GHL/Tiktok"));
 const VendedorTiktok = lazy(() => import("./pages/Vendedores/Tiktok"));
 const SolicitudesUphone = lazy(() => import("./pages/Uphone/SolicitudesUphone"));
 const GastoCombustible = lazy(() => import("./pages/Logistica/GastoCombustible"));
@@ -462,7 +461,7 @@ function App() {
                 <Route
                   path="ghl/tiktok"
                   element={protect(
-                    <Suspense fallback={<div className="p-4">Cargando...</div>}><GhlTiktok /></Suspense>,
+                    <Navigate to="/ghl/difusiones?tab=tiktok" replace />,
                     "/ghl/tiktok",
                     ["admin", "administrador"],
                   )}

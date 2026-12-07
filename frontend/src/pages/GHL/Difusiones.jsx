@@ -68,6 +68,10 @@ const DETAIL_STATUS = {
   sent: "Enviado",
   failed: "Fallido",
   cancelled: "Cancelado",
+  excluded: "Excluido",
+  error: "Error",
+  synced: "Sincronizado",
+  not_processed: "Sin procesar",
 };
 let filterRuleSequence = 0;
 let messageVariantSequence = 0;
@@ -155,7 +159,8 @@ export default function Difusiones() {
   const authUser = useAuthUser();
   const role = String(authUser?.rol?.nombre || "").trim().toLowerCase();
   const isAdmin = role === "admin" || role === "administrador";
-  const [mainTab, setMainTab] = useState("difusiones");
+  const initialTab = new URLSearchParams(window.location.search).get("tab");
+  const [mainTab, setMainTab] = useState(["difusiones", "clientes-piso", "tiktok"].includes(initialTab) ? initialTab : "difusiones");
   const [messageHub, setMessageHub] = useState(null);
   const [contacts, setContacts] = useState([]);
   const [pagination, setPagination] = useState({ page: 1, pageSize: PAGE_SIZE, total: 0, totalPages: 1 });
@@ -954,6 +959,9 @@ export default function Difusiones() {
   if (mainTab === "clientes-piso") {
     return <ClientesPisoPanel messageHub={messageHub} onTabChange={setMainTab} />;
   }
+  if (mainTab === "tiktok") {
+    return <TiktokAutomationPanel messageHub={messageHub} onTabChange={setMainTab} />;
+  }
 
   return (
     <div className="min-h-screen space-y-5 bg-gray-50 p-4 md:p-6">
@@ -978,6 +986,7 @@ export default function Difusiones() {
       <div className="flex gap-2 rounded-xl border bg-white p-2 shadow-sm" role="tablist" aria-label="Secciones de difusión">
         <button type="button" role="tab" aria-selected="true" className="rounded-lg bg-green-600 px-4 py-2 text-sm font-bold text-white">Difusiones</button>
         <button type="button" role="tab" aria-selected="false" onClick={() => setMainTab("clientes-piso")} className="rounded-lg px-4 py-2 text-sm font-bold text-gray-600 hover:bg-gray-100">Clientes piso</button>
+        <button type="button" role="tab" aria-selected="false" onClick={() => setMainTab("tiktok")} className="rounded-lg px-4 py-2 text-sm font-bold text-gray-600 hover:bg-gray-100">TikTok</button>
       </div>
 
       {error && (
@@ -1833,6 +1842,117 @@ export default function Difusiones() {
   );
 }
 
+function TiktokAutomationPanel({ messageHub, onTabChange }) {
+  const [config, setConfig] = useState({ activo: false, mensajeIds: [], instanceIndexes: [], batchSize: 3, intervalMinutes: 5 });
+  const [availableMessages, setAvailableMessages] = useState([]);
+  const [tiktokLists, setTiktokLists] = useState([]);
+  const [executions, setExecutions] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  const selectedInstanceIndexes = (config.instanceIndexes || [])
+    .map(Number)
+    .filter((index) => !DISABLED_INSTANCE_SLOTS.includes(index));
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const [configurationResponse, messagesResponse, listsResponse, executionsResponse] = await Promise.all([
+        api.get("/api/ghl/difusiones/tiktok/configuracion"),
+        api.get("/api/ghl/difusiones/mensajes"),
+        api.get("/api/ghl/difusiones/tiktok/listas"),
+        api.get("/api/ghl/difusiones/ejecuciones", { params: { tagName: "tiktok", pageSize: 10 } }),
+      ]);
+      setConfig({
+        ...configurationResponse.data.configuracion,
+        instanceIndexes: (configurationResponse.data.configuracion.instanceIndexes || [])
+          .map(Number)
+          .filter((index) => !DISABLED_INSTANCE_SLOTS.includes(index)),
+      });
+      setAvailableMessages(messagesResponse.data.mensajes || []);
+      setTiktokLists(listsResponse.data.listas || []);
+      setExecutions(executionsResponse.data.executions || []);
+    } catch (requestError) {
+      setError(errorMessage(requestError));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { load(); }, [load]);
+
+  const toggleValue = (field, value) => setConfig((current) => ({
+    ...current,
+    [field]: current[field].map(String).includes(String(value))
+      ? current[field].filter((item) => String(item) !== String(value))
+      : [...current[field], value],
+  }));
+
+  const save = async () => {
+    setSaving(true);
+    setError("");
+    setNotice("");
+    try {
+      const response = await api.put("/api/ghl/difusiones/tiktok/configuracion", config);
+      setConfig(response.data.configuracion);
+      setNotice(response.data.configuracion.activo
+        ? "Automatizacion TikTok activa. Las nuevas listas se enviaran al guardarse."
+        : "Configuracion guardada. La automatizacion TikTok esta inactiva.");
+    } catch (requestError) {
+      setError(errorMessage(requestError));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return <div className="min-h-screen space-y-5 bg-gray-50 p-4 md:p-6">
+    <header className="flex flex-wrap items-start justify-between gap-3">
+      <div><div className="text-sm font-semibold text-green-700">GoHighLevel · Message Hub</div><h1 className="text-2xl font-bold text-gray-900">Difusión de mensajes</h1><p className="mt-1 text-sm text-gray-500">Automatización de los números ingresados por vendedores desde TikTok.</p></div>
+      <button type="button" onClick={load} disabled={loading} className="inline-flex items-center gap-2 rounded-lg border bg-white px-3 py-2 text-sm font-bold text-gray-700 shadow-sm disabled:opacity-50"><RefreshCcw size={17} className={loading ? "animate-spin" : ""} /> Actualizar</button>
+    </header>
+    <div className="flex gap-2 overflow-x-auto rounded-xl border bg-white p-2 shadow-sm" role="tablist" aria-label="Secciones de difusión">
+      <button type="button" role="tab" aria-selected="false" onClick={() => onTabChange("difusiones")} className="whitespace-nowrap rounded-lg px-4 py-2 text-sm font-bold text-gray-600 hover:bg-gray-100">Difusiones</button>
+      <button type="button" role="tab" aria-selected="false" onClick={() => onTabChange("clientes-piso")} className="whitespace-nowrap rounded-lg px-4 py-2 text-sm font-bold text-gray-600 hover:bg-gray-100">Clientes piso</button>
+      <button type="button" role="tab" aria-selected="true" className="whitespace-nowrap rounded-lg bg-green-600 px-4 py-2 text-sm font-bold text-white">TikTok</button>
+    </div>
+    {error && <div className="flex gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"><AlertTriangle size={18} />{error}</div>}
+    {notice && <div className="flex gap-2 rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-700"><CheckCircle2 size={18} />{notice}</div>}
+
+    <section className="rounded-xl border bg-white p-5 shadow-sm">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div><h2 className="font-bold text-gray-900">Envío automático al guardar</h2><p className="mt-1 max-w-3xl text-sm text-gray-500">Cada lista nueva se encola inmediatamente. Los mensajes se alternan entre destinatarios y los envíos respetan las instancias y la cadencia configuradas.</p></div>
+        <label className="flex items-center gap-2 text-sm font-bold"><input type="checkbox" checked={Boolean(config.activo)} onChange={(event) => setConfig((current) => ({ ...current, activo: event.target.checked }))} />Automatización activa</label>
+      </div>
+      <div className="mt-5 grid gap-4 sm:grid-cols-2">
+        <label className="text-sm font-semibold text-gray-700">Máximo por lote<input type="number" min="1" max="20" value={config.batchSize || 3} onChange={(event) => setConfig((current) => ({ ...current, batchSize: Number(event.target.value) }))} className="mt-1 w-full rounded-lg border px-3 py-2.5" /></label>
+        <label className="text-sm font-semibold text-gray-700">Intervalo (minutos)<input type="number" min="1" max="1440" value={config.intervalMinutes || 5} onChange={(event) => setConfig((current) => ({ ...current, intervalMinutes: Number(event.target.value) }))} className="mt-1 w-full rounded-lg border px-3 py-2.5" /></label>
+      </div>
+      <div className="mt-5 grid gap-5 lg:grid-cols-2">
+        <div><h3 className="text-sm font-bold text-gray-800">Mensajes configurados</h3><p className="mt-1 text-xs text-gray-500">Seleccione hasta 10 mensajes de la biblioteca de Difusiones.</p><div className="mt-2 max-h-72 space-y-2 overflow-auto rounded-lg border p-3">{availableMessages.map((message) => <label key={message.id} className="flex cursor-pointer items-start gap-2 rounded-lg p-2 text-sm hover:bg-gray-50"><input type="checkbox" checked={(config.mensajeIds || []).map(String).includes(String(message.id))} onChange={() => toggleValue("mensajeIds", message.id)} /><span className="min-w-0"><strong>{message.nombre}</strong><span className="mt-0.5 block line-clamp-2 text-xs text-gray-500">{message.contenido}</span></span></label>)}{!availableMessages.length && <p className="text-sm text-gray-500">No hay mensajes guardados. Créelos primero en la pestaña Difusiones.</p>}</div></div>
+        <div><h3 className="text-sm font-bold text-gray-800">Instancias de salida</h3><p className="mt-1 text-xs text-gray-500">Seleccione los números de WhatsApp que repartirán los envíos.</p><div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">{INSTANCE_SLOTS.map((index) => { const disabled = DISABLED_INSTANCE_SLOTS.includes(index); const selected = selectedInstanceIndexes.includes(index); return <label key={index} className={`flex items-center gap-2 rounded-lg border p-3 text-sm font-semibold ${disabled ? "cursor-not-allowed bg-gray-100 opacity-60" : selected ? "border-green-300 bg-green-50" : "bg-white"}`}><input type="checkbox" checked={selected} disabled={disabled} onChange={() => toggleValue("instanceIndexes", index)} /><span>WA#{index}{disabled && <span className="block text-[11px] text-red-600">No disponible</span>}</span></label>; })}</div><p className="mt-3 text-xs text-gray-500">{messageHub?.configured ? `${messageHub.providerName} disponible.` : "Message Hub no disponible; la cola no podrá enviar."}</p></div>
+      </div>
+      <div className="mt-5 flex justify-end"><button type="button" onClick={save} disabled={saving || loading} className="inline-flex items-center gap-2 rounded-lg bg-green-600 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">{saving ? <LoaderCircle size={17} className="animate-spin" /> : <Save size={17} />}Guardar configuración</button></div>
+    </section>
+
+    <section className="rounded-xl border bg-white shadow-sm">
+      <div className="border-b p-4"><h2 className="font-bold text-gray-900">Últimos registros guardados</h2><p className="text-xs text-gray-500">Listas ingresadas por los vendedores desde la sección TikTok.</p></div>
+      <div className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-3">{tiktokLists.slice(0, 12).map((list) => <div key={list.id} className="rounded-xl border p-4"><div className="flex items-center justify-between gap-2"><strong className="text-sm text-gray-900">{list.fecha || list.nombre}</strong><span className="rounded-full bg-pink-50 px-2 py-1 text-xs font-bold text-pink-700">{list.totalClientes} números</span></div><p className="mt-2 text-xs text-gray-500">{list.creadoPor?.nombre || "Vendedor"} · {list.agencia?.nombre || "Sin agencia"}</p><p className="mt-1 text-xs text-gray-400">Guardado: {formatDateTime(list.createdAt)}</p></div>)}{!tiktokLists.length && <p className="py-6 text-center text-sm text-gray-500 sm:col-span-2 xl:col-span-3">Aún no existen registros TikTok.</p>}</div>
+    </section>
+
+    <section className="rounded-xl border bg-white shadow-sm">
+      <div className="border-b p-4"><h2 className="font-bold text-gray-900">Últimos envíos TikTok</h2><p className="text-xs text-gray-500">Ejecuciones creadas automáticamente o desde el flujo TikTok.</p></div>
+      <div className="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-3">{executions.map((execution) => <div key={execution.id} className="rounded-xl border p-4"><div className="flex items-center justify-between gap-2"><strong className="text-sm text-gray-900">Ejecución #{execution.id}</strong><span className="rounded-full bg-gray-100 px-2 py-1 text-xs font-bold text-gray-700">{executionStatusLabel(execution)}</span></div><p className="mt-2 text-xs text-gray-500">{formatDateTime(execution.createdAt)} · {execution.total} destinatarios</p><p className="mt-1 text-xs text-gray-500">{execution.messageCount || 1} mensaje(s) · WA {(execution.instanceIndexes || []).join(", ")}</p></div>)}{!executions.length && <p className="py-6 text-center text-sm text-gray-500 sm:col-span-2 xl:col-span-3">Aún no existen envíos TikTok.</p>}</div>
+    </section>
+  </div>;
+}
+
+TiktokAutomationPanel.propTypes = {
+  messageHub: PropTypes.shape({ configured: PropTypes.bool, providerName: PropTypes.string }),
+  onTabChange: PropTypes.func.isRequired,
+};
+
 function ClientesPisoPanel({ messageHub, onTabChange }) {
   const [config, setConfig] = useState({ activo: false, horaEnvio: "09:00", mensajeIds: [], instanceIndexes: [], batchSize: 3, intervalMinutes: 5 });
   const [floorMessages, setFloorMessages] = useState([]);
@@ -1840,6 +1960,13 @@ function ClientesPisoPanel({ messageHub, onTabChange }) {
   const [agencias, setAgencias] = useState([]);
   const [lotes, setLotes] = useState([]);
   const [selectedBatch, setSelectedBatch] = useState(null);
+  const [sentBase, setSentBase] = useState([]);
+  const [sentBaseFilters, setSentBaseFilters] = useState({ modo: "intervalo", desde: "", hasta: "", fechaDiaria: toDateTimeLocal(new Date()).slice(0, 10), estadoEnvio: "todos" });
+  const [appliedSentBaseFilters, setAppliedSentBaseFilters] = useState({ desde: "", hasta: "", estadoEnvio: "todos" });
+  const [sentBasePage, setSentBasePage] = useState(1);
+  const [sentBasePageSize, setSentBasePageSize] = useState(10);
+  const [sentBasePagination, setSentBasePagination] = useState({ page: 1, pageSize: 10, total: 0, totalPages: 1 });
+  const [sentBaseLoading, setSentBaseLoading] = useState(true);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [savingMessage, setSavingMessage] = useState(false);
@@ -1881,6 +2008,39 @@ function ClientesPisoPanel({ messageHub, onTabChange }) {
   }, [loadBatch, selectedBatch?.id]);
 
   useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    if (sentBaseFilters.modo === "intervalo" && sentBaseFilters.desde && sentBaseFilters.hasta && sentBaseFilters.desde > sentBaseFilters.hasta) return undefined;
+    const debounceId = window.setTimeout(() => {
+      setSentBasePage(1);
+      setAppliedSentBaseFilters(sentBaseFilters.modo === "diario"
+        ? { desde: sentBaseFilters.fechaDiaria, hasta: sentBaseFilters.fechaDiaria, estadoEnvio: sentBaseFilters.estadoEnvio }
+        : { desde: sentBaseFilters.desde, hasta: sentBaseFilters.hasta, estadoEnvio: sentBaseFilters.estadoEnvio });
+    }, 500);
+    return () => window.clearTimeout(debounceId);
+  }, [sentBaseFilters]);
+
+  const loadSentBase = useCallback(async () => {
+    setSentBaseLoading(true);
+    setError("");
+    try {
+      const response = await api.get("/api/ghl/difusiones/clientes-piso/base-envios", {
+        params: {
+          ...appliedSentBaseFilters,
+          page: sentBasePage,
+          pageSize: sentBasePageSize,
+        },
+      });
+      setSentBase(response.data.registros || []);
+      setSentBasePagination(response.data.pagination || { page: sentBasePage, pageSize: sentBasePageSize, total: 0, totalPages: 1 });
+    } catch (requestError) {
+      setSentBase([]);
+      setError(errorMessage(requestError));
+    } finally {
+      setSentBaseLoading(false);
+    }
+  }, [appliedSentBaseFilters, sentBasePage, sentBasePageSize]);
+
+  useEffect(() => { loadSentBase(); }, [loadSentBase]);
   useEffect(() => {
     if (!selectedBatch?.id || !["pending", "running"].includes(selectedBatch.estado)) return undefined;
     const timer = window.setInterval(() => loadBatch(selectedBatch.id).catch(() => {}), 10000);
@@ -1952,11 +2112,12 @@ function ClientesPisoPanel({ messageHub, onTabChange }) {
   return <div className="min-h-screen space-y-5 bg-gray-50 p-4 md:p-6">
     <header className="flex flex-wrap items-start justify-between gap-3">
       <div><div className="text-sm font-semibold text-green-700">GoHighLevel · Message Hub</div><h1 className="text-2xl font-bold text-gray-900">Difusión de mensajes</h1><p className="mt-1 text-sm text-gray-500">Proceso diario de clientes piso aprobados en Uphone.</p></div>
-      <button type="button" onClick={load} disabled={loading} aria-label="Actualizar clientes piso" className="inline-flex items-center gap-2 rounded-lg border bg-white px-3 py-2 text-sm font-bold text-gray-700 shadow-sm disabled:opacity-50"><RefreshCcw size={17} className={loading ? "animate-spin" : ""} /> Actualizar</button>
+      <button type="button" onClick={() => { load(); loadSentBase(); }} disabled={loading || sentBaseLoading} aria-label="Actualizar clientes piso" className="inline-flex items-center gap-2 rounded-lg border bg-white px-3 py-2 text-sm font-bold text-gray-700 shadow-sm disabled:opacity-50"><RefreshCcw size={17} className={loading || sentBaseLoading ? "animate-spin" : ""} /> Actualizar</button>
     </header>
     <div className="flex gap-2 rounded-xl border bg-white p-2 shadow-sm" role="tablist" aria-label="Secciones de difusión">
       <button type="button" role="tab" aria-selected="false" onClick={() => onTabChange("difusiones")} className="rounded-lg px-4 py-2 text-sm font-bold text-gray-600 hover:bg-gray-100">Difusiones</button>
       <button type="button" role="tab" aria-selected="true" className="rounded-lg bg-green-600 px-4 py-2 text-sm font-bold text-white">Clientes piso</button>
+      <button type="button" role="tab" aria-selected="false" onClick={() => onTabChange("tiktok")} className="rounded-lg px-4 py-2 text-sm font-bold text-gray-600 hover:bg-gray-100">TikTok</button>
     </div>
     {error && <div className="flex gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"><AlertTriangle size={18} />{error}</div>}
 
@@ -1996,6 +2157,35 @@ function ClientesPisoPanel({ messageHub, onTabChange }) {
       <form onSubmit={saveMessage} className="mt-5 rounded-xl border border-green-100 bg-green-50/50 p-4"><div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="text-sm font-bold text-gray-900">{messageForm.id ? "Editar mensaje de clientes piso" : "Crear mensaje de clientes piso"}</h3><p className="text-xs text-gray-500">Estos mensajes no aparecen en las difusiones normales.</p></div>{messageForm.id && <button type="button" onClick={() => setMessageForm({ id: null, nombre: "", contenido: "" })} className="text-xs font-bold text-gray-600">Cancelar edición</button>}</div><div className="mt-3 grid gap-3 md:grid-cols-[240px_1fr]"><label className="text-sm font-semibold text-gray-700">Nombre<input type="text" minLength="3" maxLength="120" required value={messageForm.nombre} onChange={(event) => setMessageForm((current) => ({ ...current, nombre: event.target.value }))} className="mt-1 w-full rounded-lg border bg-white px-3 py-2.5" placeholder="Ej. Seguimiento clientes piso" /></label><label className="text-sm font-semibold text-gray-700">Contenido<textarea rows="3" required value={messageForm.contenido} onChange={(event) => setMessageForm((current) => ({ ...current, contenido: event.target.value }))} className="mt-1 w-full resize-y rounded-lg border bg-white px-3 py-2.5" placeholder="Escriba el mensaje para clientes piso" /></label></div><div className="mt-3 flex justify-end"><button type="submit" disabled={savingMessage} className="inline-flex items-center gap-2 rounded-lg bg-gray-900 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{savingMessage ? <LoaderCircle size={16} className="animate-spin" /> : <Save size={16} />}{messageForm.id ? "Guardar cambios" : "Crear mensaje"}</button></div></form>
       <div className="mt-5 rounded-lg bg-gray-50 p-3 text-sm text-gray-600"><strong>Agencias detectadas en Uphone:</strong> {agencias.length ? agencias.join(", ") : "No se encontraron valores coincidentes para Matriz, Sangolquí o Caupicho."}</div>
       <div className="mt-4 flex justify-end"><button type="button" onClick={save} disabled={saving} className="inline-flex items-center gap-2 rounded-lg bg-green-600 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">{saving ? <LoaderCircle size={17} className="animate-spin" /> : <Save size={17} />}Guardar configuración</button></div>
+    </section>
+
+    <section className="overflow-hidden rounded-xl border bg-white shadow-sm">
+      <div className="border-b p-4">
+        <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
+          <div><h2 className="font-bold text-gray-900">Base de clientes piso</h2><p className="text-xs text-gray-500">Trazabilidad de clientes preparados, enviados, pendientes, excluidos o con error.</p></div>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+            <label className="text-xs font-bold text-gray-600">Planificación<select value={sentBaseFilters.modo} onChange={(event) => setSentBaseFilters((current) => ({ ...current, modo: event.target.value }))} className="mt-1 block w-full rounded-lg border bg-white px-3 py-2 text-sm font-normal"><option value="intervalo">Intervalo de fechas</option><option value="diario">Planificación diaria</option></select></label>
+            {sentBaseFilters.modo === "diario" ? <label className="text-xs font-bold text-gray-600 xl:col-span-2">Día planificado<input type="date" value={sentBaseFilters.fechaDiaria} onChange={(event) => setSentBaseFilters((current) => ({ ...current, fechaDiaria: event.target.value }))} className="mt-1 block w-full rounded-lg border px-3 py-2 text-sm font-normal" /></label> : <><label className="text-xs font-bold text-gray-600">Desde<input type="date" value={sentBaseFilters.desde} onChange={(event) => setSentBaseFilters((current) => ({ ...current, desde: event.target.value }))} className="mt-1 block w-full rounded-lg border px-3 py-2 text-sm font-normal" /></label><label className="text-xs font-bold text-gray-600">Hasta<input type="date" value={sentBaseFilters.hasta} onChange={(event) => setSentBaseFilters((current) => ({ ...current, hasta: event.target.value }))} className="mt-1 block w-full rounded-lg border px-3 py-2 text-sm font-normal" /></label></>}
+            <label className="text-xs font-bold text-gray-600">Estado<select value={sentBaseFilters.estadoEnvio} onChange={(event) => setSentBaseFilters((current) => ({ ...current, estadoEnvio: event.target.value }))} className="mt-1 block w-full rounded-lg border bg-white px-3 py-2 text-sm font-normal"><option value="todos">Todos</option><option value="enviado">Enviado</option><option value="no_enviado">No enviado</option></select></label>
+            <label className="text-xs font-bold text-gray-600">Registros<select value={sentBasePageSize} onChange={(event) => { setSentBasePageSize(Number(event.target.value)); setSentBasePage(1); }} className="mt-1 block w-full rounded-lg border bg-white px-3 py-2 text-sm font-normal">{[10, 20, 50, 100].map((size) => <option key={size} value={size}>{size}</option>)}</select></label>
+          </div>
+        </div>
+        {sentBaseFilters.modo === "intervalo" && sentBaseFilters.desde && sentBaseFilters.hasta && sentBaseFilters.desde > sentBaseFilters.hasta && <p className="mt-2 text-sm font-semibold text-red-600">La fecha inicial no puede ser posterior a la fecha final.</p>}
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[1050px] text-sm">
+          <thead className="bg-gray-50 text-left text-xs uppercase text-gray-500"><tr><th className="px-3 py-3">Fecha</th><th className="px-3 py-3">Cliente</th><th className="px-3 py-3">Cédula</th><th className="px-3 py-3">Teléfono</th><th className="px-3 py-3">Agencia</th><th className="px-3 py-3">Canal</th><th className="px-3 py-3">Situación</th><th className="px-3 py-3">Estado</th><th className="px-3 py-3">Novedad</th></tr></thead>
+          <tbody className="divide-y">
+            {sentBase.map((record) => <tr key={record.id} className="align-top"><td className="whitespace-nowrap px-3 py-3">{record.fechaOrigen || "—"}</td><td className="px-3 py-3 font-semibold text-gray-900">{record.cliente || "—"}</td><td className="px-3 py-3">{record.cedula || "—"}</td><td className="px-3 py-3">{record.telefono || "—"}</td><td className="px-3 py-3">{record.agencia || "—"}</td><td className="px-3 py-3">{record.instanceIndex ? `WA#${record.instanceIndex}` : "—"}</td><td className="px-3 py-3"><span className={`rounded-full px-2 py-1 text-xs font-bold ${statusClass(record.estadoEnvio)}`}>{DETAIL_STATUS[record.estadoEnvio] || record.estadoEnvio}</span></td><td className="px-3 py-3">{record.yaEnviado ? <span className="inline-flex items-center gap-1 rounded-full bg-green-100 px-2 py-1 text-xs font-bold text-green-800"><CheckCircle2 size={13} />Enviado</span> : <span className="rounded-full bg-gray-100 px-2 py-1 text-xs font-bold text-gray-600">No enviado</span>}</td><td className="max-w-xs px-3 py-3 text-xs text-red-700">{record.errorEnvio || "—"}</td></tr>)}
+            {!sentBaseLoading && !sentBase.length && <tr><td colSpan="9" className="px-4 py-10 text-center text-sm text-gray-500">No hay clientes para el intervalo seleccionado.</td></tr>}
+            {sentBaseLoading && <tr><td colSpan="9" className="px-4 py-10 text-center text-sm text-gray-500"><LoaderCircle size={18} className="mr-2 inline animate-spin" />Cargando base...</td></tr>}
+          </tbody>
+        </table>
+      </div>
+      <div className="flex flex-col gap-3 border-t bg-gray-50 px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
+        <span className="text-gray-600">{sentBasePagination.total} registros · Página {sentBasePagination.page} de {sentBasePagination.totalPages}</span>
+        <div className="flex gap-2"><button type="button" disabled={sentBasePage <= 1 || sentBaseLoading} onClick={() => setSentBasePage((current) => Math.max(1, current - 1))} className="inline-flex items-center gap-1 rounded-lg border bg-white px-3 py-2 font-bold text-gray-700 disabled:opacity-40"><ChevronLeft size={16} />Anterior</button><button type="button" disabled={sentBasePage >= sentBasePagination.totalPages || sentBaseLoading} onClick={() => setSentBasePage((current) => current + 1)} className="inline-flex items-center gap-1 rounded-lg border bg-white px-3 py-2 font-bold text-gray-700 disabled:opacity-40">Siguiente<ChevronRight size={16} /></button></div>
+      </div>
     </section>
 
     <section className="grid gap-5 xl:grid-cols-[340px_1fr]">

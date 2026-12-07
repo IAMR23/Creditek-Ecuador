@@ -613,15 +613,39 @@ const clasificarResultado = (estadoContrato, estado) => {
 };
 
 const AGENCIAS_REPORTE_COMERCIAL = Object.freeze([
-  { agencia: "Matriz", clave: "MATRIZ", canal: "Piso" },
-  { agencia: "Caupicho", clave: "CAUPICHO", canal: "Piso" },
-  { agencia: "Sangolquí", clave: "SANGOLQUI", canal: "Piso" },
-  { agencia: "Chillogallo", clave: "CHILLOGALLO", canal: "Call Center" },
+  {
+    agencia: "Matriz",
+    clave: "MATRIZ",
+    agenciaRve: "Nueva Aurora",
+    claveAgenciaRve: "NUEVA AURORA",
+    canal: "Piso",
+  },
+  {
+    agencia: "Caupicho",
+    clave: "CAUPICHO",
+    agenciaRve: "Caupicho",
+    claveAgenciaRve: "CAUPICHO",
+    canal: "Piso",
+  },
+  {
+    agencia: "Sangolquí",
+    clave: "SANGOLQUI",
+    agenciaRve: "Sangolqui",
+    claveAgenciaRve: "SANGOLQUI",
+    canal: "Piso",
+  },
+  {
+    agencia: "Chillogallo",
+    clave: "CHILLOGALLO",
+    agenciaRve: "Martha Bucaram",
+    claveAgenciaRve: "MARTHA BUCARAM",
+    canal: "Call Center",
+  },
 ]);
 
 const crearFilaReporteComercial = (identidad, valores = {}) => {
   const totalSolicitudesAprobadas = Number(valores.aprobadas) || 0;
-  const ventas = Number(valores.concretadas ?? valores.ventas) || 0;
+  const ventas = Number(valores.ventas ?? valores.concretadas) || 0;
   const denegadas = Number(valores.denegadas) || 0;
 
   return {
@@ -639,28 +663,35 @@ const crearFilaReporteComercial = (identidad, valores = {}) => {
 
 const sumarFilasReporteComercial = (filas = []) => filas.reduce(
   (acumulado, fila) => ({
-    aprobadas: acumulado.aprobadas + fila.totalSolicitudesAprobadas,
-    concretadas: acumulado.concretadas + fila.ventas,
-    denegadas: acumulado.denegadas + fila.denegadas,
+    aprobadas: acumulado.aprobadas + (Number(fila.totalSolicitudesAprobadas) || 0),
+    concretadas: acumulado.concretadas + (Number(fila.ventas) || 0),
+    denegadas: acumulado.denegadas + (Number(fila.denegadas) || 0),
   }),
   { aprobadas: 0, concretadas: 0, denegadas: 0 },
 );
 
-const crearReporteComercial = (detalleAgencias = []) => {
+const crearReporteComercial = (detalleAgencias = [], ventasRvePorAgencia = []) => {
   const porAgencia = AGENCIAS_REPORTE_COMERCIAL.map((configuracion) => {
     const coincidencias = detalleAgencias.filter((item) =>
       normalizarEncabezado(item.agencia).includes(configuracion.clave),
     );
+    const ventas = ventasRvePorAgencia
+      .filter((item) => normalizarEncabezado(item.agencia)
+        .includes(configuracion.claveAgenciaRve))
+      .reduce((total, item) => total + (Number(item.ventas) || 0), 0);
     return crearFilaReporteComercial(
       {
         agencia: configuracion.agencia,
+        agenciaRve: configuracion.agenciaRve,
         canal: configuracion.canal,
       },
-      sumarFilasReporteComercial(coincidencias.map((item) => ({
-        totalSolicitudesAprobadas: Number(item.aprobadas) || 0,
-        ventas: Number(item.concretadas) || 0,
-        denegadas: Number(item.denegadas) || 0,
-      }))),
+      {
+        ...sumarFilasReporteComercial(coincidencias.map((item) => ({
+          totalSolicitudesAprobadas: Number(item.aprobadas) || 0,
+          denegadas: Number(item.denegadas) || 0,
+        }))),
+        ventas,
+      },
     );
   });
 
@@ -683,7 +714,7 @@ const crearReporteComercial = (detalleAgencias = []) => {
   };
 };
 
-const crearDashboard = (rows = [], totalSolicitudes = 0) => {
+const crearDashboard = (rows = [], totalSolicitudes = 0, ventasRvePorAgencia = []) => {
   const estados = new Map();
   const agencias = new Map();
 
@@ -740,7 +771,7 @@ const crearDashboard = (rows = [], totalSolicitudes = 0) => {
     estados: detalleEstados,
     agencias: detalleAgencias,
     agenciaLider: detalleAgencias[0] || null,
-    reporteComercial: crearReporteComercial(detalleAgencias),
+    reporteComercial: crearReporteComercial(detalleAgencias, ventasRvePorAgencia),
   };
 };
 
@@ -798,6 +829,55 @@ const obtenerResumenDashboard = async ({ desde, hasta, usuariosUphone, agencia }
       type: QueryTypes.SELECT,
     },
   );
+
+const obtenerAgenciaRveParaFiltro = (agenciaUphone) => {
+  if (!agenciaUphone) return null;
+  const agenciaNormalizada = normalizarEncabezado(agenciaUphone);
+  const configuracion = AGENCIAS_REPORTE_COMERCIAL.find(({ clave }) =>
+    agenciaNormalizada.includes(clave));
+  return configuracion?.agenciaRve || "__SIN_EQUIVALENCIA_RVE__";
+};
+
+const obtenerVentasRvePorAgencia = async ({
+  fechaDesde,
+  fechaHasta,
+  usuariosUphone,
+  agencia,
+}) => UphoneSolicitud.sequelize.query(
+  `
+    SELECT
+      a.nombre AS agencia,
+      COUNT(dv.id)::integer AS ventas
+    FROM ventas v
+    INNER JOIN detalle_ventas dv ON dv."ventaId" = v.id
+    INNER JOIN usuario_agencia ua ON ua.id = v."usuarioAgenciaId"
+    INNER JOIN agencias a ON a.id = ua."agenciaId"
+    LEFT JOIN usuarios u ON u.id = ua."usuarioId"
+    WHERE v.activo IS TRUE
+      AND v.fecha BETWEEN CAST(:fechaDesde AS DATE) AND CAST(:fechaHasta AS DATE)
+      AND (
+        :filtrarUsuarios = FALSE
+        OR LOWER(BTRIM(u."usuarioUphone")) IN (:usuariosUphone)
+      )
+      AND (
+        :agenciaRve IS NULL
+        OR LOWER(BTRIM(a.nombre)) = LOWER(:agenciaRve)
+      )
+    GROUP BY a.id, a.nombre
+  `,
+  {
+    replacements: {
+      fechaDesde,
+      fechaHasta,
+      filtrarUsuarios: usuariosUphone.length > 0,
+      usuariosUphone: usuariosUphone.length
+        ? usuariosUphone.map((usuario) => usuario.toLowerCase())
+        : [null],
+      agenciaRve: obtenerAgenciaRveParaFiltro(agencia),
+    },
+    type: QueryTypes.SELECT,
+  },
+);
 
 const obtenerClientesPorVendedor = async ({ desde, hasta, usuariosUphone, agencia }) =>
   UphoneSolicitud.sequelize.query(
@@ -1120,6 +1200,7 @@ const listar = async (query = {}) => {
     resumenAgrupado,
     clientesPorVendedor,
     telefonos099999,
+    ventasRvePorAgencia,
     usuariosUphone,
     agenciasUphone,
   ] = await Promise.all([
@@ -1152,6 +1233,12 @@ const listar = async (query = {}) => {
       usuariosUphone: dashboardUsuariosUphone,
       agencia: dashboardAgencia,
     }),
+    obtenerVentasRvePorAgencia({
+      fechaDesde: dashboardFechaDesde,
+      fechaHasta: dashboardFechaHasta,
+      usuariosUphone: dashboardUsuariosUphone,
+      agencia: dashboardAgencia,
+    }),
     obtenerUsuariosUphone(),
     obtenerAgenciasUphone(),
   ]);
@@ -1169,7 +1256,7 @@ const listar = async (query = {}) => {
       totalFiltradas: result.count,
     },
     dashboard: {
-      ...crearDashboard(resumenAgrupado, dashboardTotal),
+      ...crearDashboard(resumenAgrupado, dashboardTotal, ventasRvePorAgencia),
       vendedores: crearResumenVendedores(clientesPorVendedor),
       telefonos099999: crearResumenTelefonos099999(
         telefonos099999,
@@ -1301,6 +1388,7 @@ module.exports = {
   MAX_FILE_SIZE_BYTES,
   MAX_EXPORT_ROWS,
   MAX_ROWS_PER_FILE,
+  SOLICITUDES_VIGENTES_CTE,
   crearWhereSolicitudes,
   eliminarSolicitud,
   exportarExcel,

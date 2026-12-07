@@ -472,12 +472,6 @@ export default function Sidebar({ auth }) {
                 path: "/ghl/difusiones",
                 allowedRoles: ["admin", "administrador"],
               },
-              {
-                label: "TikTok",
-                icon: <Send size={18} />,
-                path: "/ghl/tiktok",
-                allowedRoles: ["admin", "administrador"],
-              },
             ],
           },
         ],

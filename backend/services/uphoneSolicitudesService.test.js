@@ -386,6 +386,11 @@ describe("uphoneSolicitudesService.crearReporteComercial", () => {
         concretadas: 43,
         denegadas: 490,
       },
+    ], [
+      { agencia: "Nueva Aurora", ventas: 8 },
+      { agencia: "Caupicho", ventas: 10 },
+      { agencia: "Sangolqui", ventas: 11 },
+      { agencia: "Martha Bucaram", ventas: 43 },
     ]);
 
     expect(reporte.porAgencia.map((item) => item.agencia)).toEqual([
@@ -395,6 +400,7 @@ describe("uphoneSolicitudesService.crearReporteComercial", () => {
       "Chillogallo",
     ]);
     expect(reporte.porAgencia[0]).toMatchObject({
+      agenciaRve: "Nueva Aurora",
       aprobadasSinVenta: 10,
       denegadas: 35,
       ventas: 8,
@@ -440,7 +446,7 @@ describe("uphoneSolicitudesService.crearReporteComercial", () => {
         concretadas: 2,
         denegadas: 1,
       },
-    ]);
+    ], [{ agencia: "Sangolqui", ventas: 2 }]);
 
     expect(reporte.porAgencia[2]).toMatchObject({
       agencia: "Sangolquí",
@@ -449,6 +455,21 @@ describe("uphoneSolicitudesService.crearReporteComercial", () => {
       totalSolicitudesAprobadas: 5,
     });
     expect(reporte.porAgencia[0].totalSolicitudes).toBe(0);
+  });
+
+  test("un contrato aprobado permanece como solicitud aprobada y no se usa como venta", () => {
+    const reporte = crearReporteComercial([{
+      agencia: "CREDI-TECK MATRIZ",
+      aprobadas: 3,
+      concretadas: 1,
+      denegadas: 0,
+    }]);
+
+    expect(reporte.porAgencia[0]).toMatchObject({
+      aprobadasSinVenta: 3,
+      ventas: 0,
+      totalSolicitudesAprobadas: 3,
+    });
   });
 });
 
@@ -577,7 +598,7 @@ describe("uphoneSolicitudesService.listar", () => {
     UphoneSolicitud.sequelize = { query: jest.fn()
       .mockResolvedValueOnce([
         {
-          distribuidor: "Agencia Centro",
+          distribuidor: "CREDI-TECK MATRIZ",
           matriz: "Matriz",
           estado: "FINALIZADA",
           estadoContrato: "SOLICITUD_APROBADA",
@@ -601,7 +622,7 @@ describe("uphoneSolicitudesService.listar", () => {
       .mockResolvedValueOnce([
         {
           dimension: "agencia",
-          nombre: "Agencia Centro",
+          nombre: "CREDI-TECK MATRIZ",
           usuarioUphone: null,
           usuarioId: null,
           vinculado: false,
@@ -619,6 +640,9 @@ describe("uphoneSolicitudesService.listar", () => {
         },
       ])
       .mockResolvedValueOnce([
+        { agencia: "Nueva Aurora", ventas: "4" },
+      ])
+      .mockResolvedValueOnce([
         { id: 5, nombre: "María López", usuarioUphone: "MARIA2026" },
         { id: 8, nombre: "Juan Pérez", usuarioUphone: "JUAN2026" },
       ])
@@ -631,7 +655,7 @@ describe("uphoneSolicitudesService.listar", () => {
       dashboardFechaDesde: "2026-09-10",
       dashboardFechaHasta: "2026-09-11",
       dashboardUsuariosUphone: " MARIA2026 , JUAN2026 ",
-      dashboardAgencia: " AGENCIA CENTRO ",
+      dashboardAgencia: " CREDI-TECK MATRIZ ",
     });
 
     const [dashboardSql, dashboardOptions] = UphoneSolicitud.sequelize.query.mock.calls[0];
@@ -655,13 +679,24 @@ describe("uphoneSolicitudesService.listar", () => {
     expect(dashboardOptions.replacements).toMatchObject({
       filtrarUsuarios: true,
       usuariosUphone: ["maria2026", "juan2026"],
-      agencia: "AGENCIA CENTRO",
+      agencia: "CREDI-TECK MATRIZ",
     });
     expect(vendedoresOptions.replacements).toEqual(dashboardOptions.replacements);
     const [telefonosSql, telefonosOptions] = UphoneSolicitud.sequelize.query.mock.calls[2];
     expect(telefonosSql).toContain("LIKE '099999%'");
     expect(telefonosSql).toContain('LOWER(BTRIM(u."usuarioUphone"))');
     expect(telefonosOptions.replacements).toEqual(dashboardOptions.replacements);
+    const [ventasSql, ventasOptions] = UphoneSolicitud.sequelize.query.mock.calls[3];
+    expect(ventasSql).toContain("COUNT(dv.id)");
+    expect(ventasSql).toContain('FROM ventas v');
+    expect(ventasSql).toContain('INNER JOIN detalle_ventas');
+    expect(ventasOptions.replacements).toMatchObject({
+      fechaDesde: "2026-09-10",
+      fechaHasta: "2026-09-11",
+      filtrarUsuarios: true,
+      usuariosUphone: ["maria2026", "juan2026"],
+      agenciaRve: "Nueva Aurora",
+    });
     expect(response.dashboard).toMatchObject({
       totalSolicitudes: 2,
       totalAprobadas: 2,
@@ -670,7 +705,7 @@ describe("uphoneSolicitudesService.listar", () => {
         fechaDesde: "2026-09-10",
         fechaHasta: "2026-09-11",
         usuariosUphone: ["MARIA2026", "JUAN2026"],
-        agencia: "AGENCIA CENTRO",
+        agencia: "CREDI-TECK MATRIZ",
       },
       usuarios: [
         { id: 5, nombre: "María López", usuarioUphone: "MARIA2026" },
@@ -695,7 +730,7 @@ describe("uphoneSolicitudesService.listar", () => {
         total: 2,
         porcentaje: 50,
         agencias: [
-          expect.objectContaining({ nombre: "AGENCIA CENTRO", porcentaje: 50 }),
+          expect.objectContaining({ nombre: "CREDI-TECK MATRIZ", porcentaje: 50 }),
         ],
         vendedores: [
           expect.objectContaining({
@@ -705,6 +740,12 @@ describe("uphoneSolicitudesService.listar", () => {
           }),
         ],
       },
+    });
+    expect(response.dashboard.reporteComercial.porAgencia[0]).toMatchObject({
+      agencia: "Matriz",
+      agenciaRve: "Nueva Aurora",
+      ventas: 4,
+      totalSolicitudesAprobadas: 2,
     });
   });
 

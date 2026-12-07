@@ -95,6 +95,26 @@ async function sendTiktok(req, res) {
   }
 }
 
+async function tiktokConfiguration(_req, res) {
+  try {
+    return res.json({
+      ok: true,
+      configuracion: await tiktokService.getAutomationConfiguration(),
+    });
+  } catch (error) {
+    return respondError(res, error);
+  }
+}
+
+async function updateTiktokConfiguration(req, res) {
+  try {
+    const configuracion = await tiktokService.saveAutomationConfiguration(req.body || {}, req.user.id);
+    return res.json({ ok: true, configuracion });
+  } catch (error) {
+    return respondError(res, error);
+  }
+}
+
 async function floorConfiguration(_req, res) {
   try {
     const [configuracion, agencias] = await Promise.all([
@@ -153,6 +173,14 @@ async function deleteFloorMessage(req, res) {
 async function floorBatches(req, res) {
   try {
     return res.json({ ok: true, ...await floorClientsService.listBatches(req.query || {}) });
+  } catch (error) {
+    return respondError(res, error);
+  }
+}
+
+async function floorSentBase(req, res) {
+  try {
+    return res.json({ ok: true, ...await floorClientsService.listSentBase(req.query || {}) });
   } catch (error) {
     return respondError(res, error);
   }
@@ -352,6 +380,7 @@ module.exports = {
   floorBatches,
   floorConfiguration,
   floorMessages,
+  floorSentBase,
   pipelines,
   preview,
   savedMessages,
@@ -361,11 +390,13 @@ module.exports = {
   status,
   tags,
   tiktokLists,
+  tiktokConfiguration,
   sendTiktok,
   updateCategory,
   updateFloorConfiguration,
   updateFloorMessage,
   updateSavedMessage,
   updateSmartList,
+  updateTiktokConfiguration,
   uploadImage,
 };

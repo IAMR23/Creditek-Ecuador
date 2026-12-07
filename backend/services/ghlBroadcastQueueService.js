@@ -462,6 +462,7 @@ async function listExecutions(query = {}, dependencies = {}) {
   const page = integerInRange(query.page, 1, 1, 1000000, "La pagina");
   const pageSize = integerInRange(query.pageSize, 10, 1, 50, "El tamano de pagina");
   const result = await executionModel.findAndCountAll({
+    where: query.tagName ? { tagName: String(query.tagName).trim() } : undefined,
     include: [{
       association: "creadoPor",
       attributes: ["id", "nombre"],
