@@ -1954,6 +1954,7 @@ TiktokAutomationPanel.propTypes = {
 };
 
 function ClientesPisoPanel({ messageHub, onTabChange }) {
+  const [floorMode, setFloorMode] = useState("automatico");
   const [config, setConfig] = useState({ activo: false, horaEnvio: "09:00", mensajeIds: [], instanceIndexes: [], batchSize: 3, intervalMinutes: 5 });
   const [floorMessages, setFloorMessages] = useState([]);
   const [messageForm, setMessageForm] = useState({ id: null, nombre: "", contenido: "" });
@@ -1970,10 +1971,22 @@ function ClientesPisoPanel({ messageHub, onTabChange }) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [savingMessage, setSavingMessage] = useState(false);
+  const [manualClients, setManualClients] = useState([]);
+  const [manualSelectedIds, setManualSelectedIds] = useState([]);
+  const [manualFilters, setManualFilters] = useState({ search: "", desde: "", hasta: "", estado: "todos", contrato: "todos" });
+  const [manualAppliedFilters, setManualAppliedFilters] = useState({ search: "", desde: "", hasta: "", estado: "todos", contrato: "todos" });
+  const [manualFilterOptions, setManualFilterOptions] = useState({ estados: [], contratos: [] });
+  const [manualPage, setManualPage] = useState(1);
+  const [manualPageSize, setManualPageSize] = useState(25);
+  const [manualPagination, setManualPagination] = useState({ page: 1, pageSize: 25, total: 0, totalPages: 1 });
+  const [manualLoading, setManualLoading] = useState(false);
+  const [manualSending, setManualSending] = useState(false);
+  const [manualResult, setManualResult] = useState(null);
   const [error, setError] = useState("");
   const selectedInstanceIndexes = (config.instanceIndexes || [])
     .map(Number)
     .filter((index) => !DISABLED_INSTANCE_SLOTS.includes(index));
+  const availableInstanceIndexes = INSTANCE_SLOTS.filter((index) => !DISABLED_INSTANCE_SLOTS.includes(index));
 
   const loadBatch = useCallback(async (id) => {
     if (!id) return;
@@ -2042,6 +2055,35 @@ function ClientesPisoPanel({ messageHub, onTabChange }) {
 
   useEffect(() => { loadSentBase(); }, [loadSentBase]);
   useEffect(() => {
+    if (manualFilters.desde && manualFilters.hasta && manualFilters.desde > manualFilters.hasta) return undefined;
+    const debounceId = window.setTimeout(() => {
+      setManualPage(1);
+      setManualAppliedFilters({ ...manualFilters, search: manualFilters.search.trim() });
+    }, 500);
+    return () => window.clearTimeout(debounceId);
+  }, [manualFilters]);
+
+  const loadManualClients = useCallback(async () => {
+    if (floorMode !== "manual") return;
+    setManualLoading(true);
+    setError("");
+    try {
+      const response = await api.get("/api/ghl/difusiones/clientes-piso/manual/clientes", {
+        params: { ...manualAppliedFilters, page: manualPage, pageSize: manualPageSize },
+      });
+      setManualClients(response.data.clientes || []);
+      setManualPagination(response.data.pagination || { page: manualPage, pageSize: manualPageSize, total: 0, totalPages: 1 });
+      setManualFilterOptions(response.data.filtros || { estados: [], contratos: [] });
+    } catch (requestError) {
+      setManualClients([]);
+      setError(errorMessage(requestError));
+    } finally {
+      setManualLoading(false);
+    }
+  }, [floorMode, manualAppliedFilters, manualPage, manualPageSize]);
+
+  useEffect(() => { loadManualClients(); }, [loadManualClients]);
+  useEffect(() => {
     if (!selectedBatch?.id || !["pending", "running"].includes(selectedBatch.estado)) return undefined;
     const timer = window.setInterval(() => loadBatch(selectedBatch.id).catch(() => {}), 10000);
     return () => window.clearInterval(timer);
@@ -2102,12 +2144,64 @@ function ClientesPisoPanel({ messageHub, onTabChange }) {
     }
   };
 
+  const toggleManualClient = (id) => {
+    setManualSelectedIds((current) => current.includes(String(id))
+      ? current.filter((value) => value !== String(id))
+      : current.length >= 100 ? current : [...current, String(id)]);
+  };
+
+  const toggleManualPage = () => {
+    const pageIds = manualClients.map((client) => String(client.id));
+    const allSelected = pageIds.length > 0 && pageIds.every((id) => manualSelectedIds.includes(id));
+    setManualSelectedIds((current) => {
+      if (allSelected) return current.filter((id) => !pageIds.includes(id));
+      return [...new Set([...current, ...pageIds])].slice(0, 100);
+    });
+  };
+
+  const sendManual = async () => {
+    if (!manualSelectedIds.length) {
+      setError("Seleccione al menos un cliente para la prueba manual.");
+      return;
+    }
+    if (!(config.mensajeIds || []).length || !selectedInstanceIndexes.length) {
+      setError("Seleccione al menos un mensaje y una instancia de salida.");
+      return;
+    }
+    if (!window.confirm(`¿Crear la difusión manual para ${manualSelectedIds.length} cliente(s) seleccionado(s)?`)) return;
+    setManualSending(true);
+    setManualResult(null);
+    setError("");
+    try {
+      const response = await api.post("/api/ghl/difusiones/clientes-piso/manual/enviar", {
+        confirmation: "ENVIAR",
+        solicitudIds: manualSelectedIds,
+        mensajeIds: config.mensajeIds,
+        instanceIndexes: selectedInstanceIndexes,
+        batchSize: config.batchSize,
+        intervalMinutes: config.intervalMinutes,
+      });
+      setManualResult(response.data);
+      setManualSelectedIds([]);
+      await loadManualClients();
+    } catch (requestError) {
+      setError(errorMessage(requestError));
+    } finally {
+      setManualSending(false);
+    }
+  };
+
   const statusClass = (status) => ({
     sent: "bg-green-100 text-green-800", synced: "bg-blue-100 text-blue-800",
     excluded: "bg-amber-100 text-amber-800", error: "bg-red-100 text-red-700",
     failed: "bg-red-100 text-red-700", pending: "bg-gray-100 text-gray-700",
     processing: "bg-blue-100 text-blue-800", tagged: "bg-green-100 text-green-800",
   }[status] || "bg-gray-100 text-gray-700");
+  const contractClass = (status) => String(status || "").toUpperCase().includes("REVISION")
+    ? "bg-amber-100 text-amber-800"
+    : String(status || "").toUpperCase().includes("APROBAD")
+      ? "bg-green-100 text-green-800"
+      : "bg-gray-100 text-gray-700";
 
   return <div className="min-h-screen space-y-5 bg-gray-50 p-4 md:p-6">
     <header className="flex flex-wrap items-start justify-between gap-3">
@@ -2121,17 +2215,28 @@ function ClientesPisoPanel({ messageHub, onTabChange }) {
     </div>
     {error && <div className="flex gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"><AlertTriangle size={18} />{error}</div>}
 
+    <div className="grid gap-2 rounded-xl border bg-white p-2 shadow-sm sm:grid-cols-2" role="tablist" aria-label="Tipo de envío de clientes piso">
+      <button type="button" role="tab" aria-selected={floorMode === "automatico"} onClick={() => setFloorMode("automatico")} className={`rounded-lg px-4 py-3 text-sm font-bold ${floorMode === "automatico" ? "bg-green-600 text-white" : "text-gray-600 hover:bg-gray-100"}`}>Automática</button>
+      <button type="button" role="tab" aria-selected={floorMode === "manual"} onClick={() => setFloorMode("manual")} className={`rounded-lg px-4 py-3 text-sm font-bold ${floorMode === "manual" ? "bg-blue-600 text-white" : "text-gray-600 hover:bg-gray-100"}`}>Manual · Pruebas</button>
+    </div>
+
     <section className="rounded-xl border bg-white p-5 shadow-sm">
-      <div className="flex flex-wrap items-start justify-between gap-4"><div><h2 className="font-bold text-gray-900">Configuración diaria</h2><p className="mt-1 text-sm text-gray-500">Procesa únicamente las solicitudes del día anterior en America/Guayaquil. No recorre el histórico al activarse.</p></div><label className="flex items-center gap-2 text-sm font-bold"><input type="checkbox" checked={Boolean(config.activo)} onChange={(event) => setConfig({ ...config, activo: event.target.checked })} />Proceso activo</label></div>
-      <div className="mt-5 grid gap-4 md:grid-cols-3">
-        <label className="text-sm font-semibold text-gray-700">Hora diaria<input type="time" value={config.horaEnvio || "09:00"} onChange={(event) => setConfig({ ...config, horaEnvio: event.target.value })} className="mt-1 w-full rounded-lg border px-3 py-2.5" /></label>
+      <div className="flex flex-wrap items-start justify-between gap-4"><div><h2 className="font-bold text-gray-900">{floorMode === "automatico" ? "Configuración diaria automática" : "Prueba manual con selección"}</h2><p className="mt-1 text-sm text-gray-500">{floorMode === "automatico" ? "Procesa únicamente las solicitudes del día anterior en America/Guayaquil. No recorre el histórico al activarse." : "Permite escoger clientes de toda la base Uphone. Solo aparecen solicitudes aprobadas, sin contratos aprobados y sin duplicados."}</p></div>{floorMode === "automatico" && <label className="flex items-center gap-2 text-sm font-bold"><input type="checkbox" checked={Boolean(config.activo)} onChange={(event) => setConfig({ ...config, activo: event.target.checked })} />Proceso activo</label>}</div>
+      <div className={`mt-5 grid gap-4 ${floorMode === "automatico" ? "md:grid-cols-3" : "md:grid-cols-2"}`}>
+        {floorMode === "automatico" && <label className="text-sm font-semibold text-gray-700">Hora diaria<input type="time" value={config.horaEnvio || "09:00"} onChange={(event) => setConfig({ ...config, horaEnvio: event.target.value })} className="mt-1 w-full rounded-lg border px-3 py-2.5" /></label>}
         <label className="text-sm font-semibold text-gray-700">Máximo por lote<input type="number" min="1" max="20" value={config.batchSize || 3} onChange={(event) => setConfig({ ...config, batchSize: Number(event.target.value) })} className="mt-1 w-full rounded-lg border px-3 py-2.5" /></label>
         <label className="text-sm font-semibold text-gray-700">Intervalo (minutos)<input type="number" min="1" max="1440" value={config.intervalMinutes || 5} onChange={(event) => setConfig({ ...config, intervalMinutes: Number(event.target.value) })} className="mt-1 w-full rounded-lg border px-3 py-2.5" /></label>
       </div>
       <div className="mt-5 grid gap-5 lg:grid-cols-2">
         <div><div className="flex items-center justify-between gap-2"><div><h3 className="text-sm font-bold text-gray-800">Mensajes de clientes piso</h3><p className="text-xs text-gray-500">Biblioteca exclusiva para este proceso.</p></div><button type="button" onClick={() => setMessageForm({ id: null, nombre: "", contenido: "" })} className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-bold text-green-700" aria-label="Crear mensaje de clientes piso"><Plus size={15} />Nuevo</button></div><div className="mt-2 max-h-64 space-y-2 overflow-auto rounded-lg border p-3">{floorMessages.map((message) => <div key={message.id} className="flex items-start gap-2 rounded-lg p-2 text-sm hover:bg-gray-50"><label className="flex min-w-0 flex-1 cursor-pointer gap-2"><input type="checkbox" checked={(config.mensajeIds || []).map(String).includes(String(message.id))} onChange={() => toggleValue("mensajeIds", message.id)} /><span className="min-w-0"><strong>{message.nombre}</strong><span className="mt-0.5 block line-clamp-2 text-xs text-gray-500">{message.contenido}</span></span></label><button type="button" onClick={() => setMessageForm({ id: message.id, nombre: message.nombre, contenido: message.contenido })} className="rounded-md p-1.5 text-blue-700 hover:bg-blue-50" aria-label={`Editar mensaje ${message.nombre}`}><Pencil size={15} /></button><button type="button" onClick={() => deleteMessage(message)} className="rounded-md p-1.5 text-red-700 hover:bg-red-50" aria-label={`Eliminar mensaje ${message.nombre}`}><Trash2 size={15} /></button></div>)}{!floorMessages.length && <p className="text-sm text-gray-500">No hay mensajes de clientes piso. Cree uno para poder activar el proceso.</p>}</div></div>
         <div>
-          <h3 className="text-sm font-bold text-gray-800">Instancias de salida</h3>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-bold text-gray-800">Instancias de salida</h3>
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setConfig((current) => ({ ...current, instanceIndexes: availableInstanceIndexes }))} className="rounded-lg border border-blue-200 px-2.5 py-1.5 text-xs font-bold text-blue-700">Seleccionar todas</button>
+              <button type="button" onClick={() => setConfig((current) => ({ ...current, instanceIndexes: [] }))} className="rounded-lg border px-2.5 py-1.5 text-xs font-bold text-gray-600">Quitar todas</button>
+            </div>
+          </div>
           <p className="mt-1 text-xs text-gray-500">Seleccione los números que participarán en la difusión diaria.</p>
           <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
             {INSTANCE_SLOTS.map((index) => {
@@ -2156,8 +2261,32 @@ function ClientesPisoPanel({ messageHub, onTabChange }) {
       </div>
       <form onSubmit={saveMessage} className="mt-5 rounded-xl border border-green-100 bg-green-50/50 p-4"><div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="text-sm font-bold text-gray-900">{messageForm.id ? "Editar mensaje de clientes piso" : "Crear mensaje de clientes piso"}</h3><p className="text-xs text-gray-500">Estos mensajes no aparecen en las difusiones normales.</p></div>{messageForm.id && <button type="button" onClick={() => setMessageForm({ id: null, nombre: "", contenido: "" })} className="text-xs font-bold text-gray-600">Cancelar edición</button>}</div><div className="mt-3 grid gap-3 md:grid-cols-[240px_1fr]"><label className="text-sm font-semibold text-gray-700">Nombre<input type="text" minLength="3" maxLength="120" required value={messageForm.nombre} onChange={(event) => setMessageForm((current) => ({ ...current, nombre: event.target.value }))} className="mt-1 w-full rounded-lg border bg-white px-3 py-2.5" placeholder="Ej. Seguimiento clientes piso" /></label><label className="text-sm font-semibold text-gray-700">Contenido<textarea rows="3" required value={messageForm.contenido} onChange={(event) => setMessageForm((current) => ({ ...current, contenido: event.target.value }))} className="mt-1 w-full resize-y rounded-lg border bg-white px-3 py-2.5" placeholder="Escriba el mensaje para clientes piso" /></label></div><div className="mt-3 flex justify-end"><button type="submit" disabled={savingMessage} className="inline-flex items-center gap-2 rounded-lg bg-gray-900 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">{savingMessage ? <LoaderCircle size={16} className="animate-spin" /> : <Save size={16} />}{messageForm.id ? "Guardar cambios" : "Crear mensaje"}</button></div></form>
       <div className="mt-5 rounded-lg bg-gray-50 p-3 text-sm text-gray-600"><strong>Agencias detectadas en Uphone:</strong> {agencias.length ? agencias.join(", ") : "No se encontraron valores coincidentes para Matriz, Sangolquí o Caupicho."}</div>
-      <div className="mt-4 flex justify-end"><button type="button" onClick={save} disabled={saving} className="inline-flex items-center gap-2 rounded-lg bg-green-600 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">{saving ? <LoaderCircle size={17} className="animate-spin" /> : <Save size={17} />}Guardar configuración</button></div>
+      {floorMode === "automatico" && <div className="mt-4 flex justify-end"><button type="button" onClick={save} disabled={saving} className="inline-flex items-center gap-2 rounded-lg bg-green-600 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">{saving ? <LoaderCircle size={17} className="animate-spin" /> : <Save size={17} />}Guardar configuración</button></div>}
     </section>
+
+    {floorMode === "manual" && <section className="overflow-hidden rounded-xl border bg-white shadow-sm">
+      <div className="border-b p-4">
+        <div><h2 className="font-bold text-gray-900">Seleccionar destinatarios</h2><p className="text-xs text-gray-500">Filtre la base aprobada y seleccione hasta 100 clientes por prueba.</p></div>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
+          <label className="text-xs font-bold text-gray-600 xl:col-span-2">Buscar cliente, cédula, teléfono o agencia<div className="mt-1 flex rounded-lg border bg-white"><Search size={17} className="ml-3 mt-2.5 text-gray-400" /><input type="search" value={manualFilters.search} onChange={(event) => setManualFilters((current) => ({ ...current, search: event.target.value }))} className="w-full min-w-0 rounded-lg px-3 py-2 text-sm font-normal outline-none" placeholder="Buscar en la base aprobada" /></div></label>
+          <label className="text-xs font-bold text-gray-600">Desde<input type="date" value={manualFilters.desde} onChange={(event) => setManualFilters((current) => ({ ...current, desde: event.target.value }))} className="mt-1 block w-full rounded-lg border px-3 py-2 text-sm font-normal" /></label>
+          <label className="text-xs font-bold text-gray-600">Hasta<input type="date" value={manualFilters.hasta} onChange={(event) => setManualFilters((current) => ({ ...current, hasta: event.target.value }))} className="mt-1 block w-full rounded-lg border px-3 py-2 text-sm font-normal" /></label>
+          <label className="text-xs font-bold text-gray-600">Estado<select value={manualFilters.estado} onChange={(event) => setManualFilters((current) => ({ ...current, estado: event.target.value }))} className="mt-1 block w-full rounded-lg border bg-white px-3 py-2 text-sm font-normal"><option value="todos">Todos</option>{manualFilterOptions.estados.map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
+          <label className="text-xs font-bold text-gray-600">Contrato<select value={manualFilters.contrato} onChange={(event) => setManualFilters((current) => ({ ...current, contrato: event.target.value }))} className="mt-1 block w-full rounded-lg border bg-white px-3 py-2 text-sm font-normal"><option value="todos">Todos</option>{manualFilterOptions.contratos.map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
+          <label className="text-xs font-bold text-gray-600">Cantidad de registros<input type="number" min="1" max="100" value={manualPageSize} onChange={(event) => { setManualPageSize(Math.min(100, Math.max(1, Number(event.target.value) || 1))); setManualPage(1); }} className="mt-1 block w-full rounded-lg border px-3 py-2 text-sm font-normal" /></label>
+          <div className="flex items-end"><button type="button" onClick={() => setManualFilters({ search: "", desde: "", hasta: "", estado: "todos", contrato: "todos" })} className="w-full rounded-lg border bg-white px-3 py-2 text-xs font-bold text-gray-600">Limpiar filtros</button></div>
+        </div>
+        {manualFilters.desde && manualFilters.hasta && manualFilters.desde > manualFilters.hasta && <p className="mt-2 text-sm font-semibold text-red-600">La fecha inicial no puede ser posterior a la fecha final.</p>}
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm"><span className="font-semibold text-blue-700">{manualSelectedIds.length} seleccionado(s)</span><div className="flex gap-2"><button type="button" onClick={() => setManualSelectedIds([])} disabled={!manualSelectedIds.length} className="rounded-lg border px-3 py-2 text-xs font-bold text-gray-600 disabled:opacity-40">Quitar selección</button><button type="button" onClick={toggleManualPage} disabled={!manualClients.length || manualLoading} className="rounded-lg border px-3 py-2 text-xs font-bold text-gray-700 disabled:opacity-40">{manualClients.length && manualClients.every((client) => manualSelectedIds.includes(String(client.id))) ? "Quitar página" : "Seleccionar página"}</button></div></div>
+      </div>
+      {manualResult && <div className="border-b border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800"><strong>Difusión #{manualResult.execution?.id} creada.</strong> {manualResult.preparados} cliente(s) preparado(s){manualResult.omitidos ? ` y ${manualResult.omitidos} omitido(s).` : "."}</div>}
+      <div className="overflow-x-auto"><table className="w-full min-w-[1050px] text-sm"><thead className="bg-gray-50 text-left text-xs uppercase text-gray-500"><tr><th className="w-12 px-3 py-3"><input type="checkbox" checked={manualClients.length > 0 && manualClients.every((client) => manualSelectedIds.includes(String(client.id)))} onChange={toggleManualPage} disabled={!manualClients.length || manualLoading} aria-label="Seleccionar todos los registros de la página" /></th><th className="px-3 py-3">Cliente</th><th className="px-3 py-3">Cédula</th><th className="px-3 py-3">Teléfono</th><th className="px-3 py-3">Agencia</th><th className="px-3 py-3">Fecha</th><th className="px-3 py-3">Contrato</th><th className="px-3 py-3">Estado</th></tr></thead><tbody className="divide-y">
+        {manualClients.map((client) => <tr key={client.id} className={manualSelectedIds.includes(String(client.id)) ? "bg-blue-50" : ""}><td className="px-3 py-3"><input type="checkbox" checked={manualSelectedIds.includes(String(client.id))} onChange={() => toggleManualClient(client.id)} aria-label={`Seleccionar ${client.cliente || client.cedula || client.id}`} /></td><td className="px-3 py-3 font-semibold text-gray-900">{client.cliente || "—"}</td><td className="px-3 py-3">{client.cedula || "—"}</td><td className="px-3 py-3">{client.telefono || "—"}</td><td className="px-3 py-3">{client.agencia || "—"}</td><td className="px-3 py-3">{client.fechaOrigen || "—"}</td><td className="px-3 py-3"><span className={`rounded-full px-2 py-1 text-xs font-bold ${contractClass(client.contrato)}`}>{client.contrato || "—"}</span></td><td className="px-3 py-3">{client.estadoSolicitud || "—"}</td></tr>)}
+        {!manualLoading && !manualClients.length && <tr><td colSpan="8" className="px-4 py-10 text-center text-gray-500">No hay clientes aprobados que cumplan los filtros.</td></tr>}
+        {manualLoading && <tr><td colSpan="8" className="px-4 py-10 text-center text-gray-500"><LoaderCircle size={18} className="mr-2 inline animate-spin" />Cargando clientes elegibles...</td></tr>}
+      </tbody></table></div>
+      <div className="flex flex-col gap-3 border-t bg-gray-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"><span className="text-sm text-gray-600">{manualPagination.total} clientes únicos · Página {manualPagination.page} de {manualPagination.totalPages}</span><div className="flex flex-wrap gap-2"><button type="button" disabled={manualPage <= 1 || manualLoading} onClick={() => setManualPage((current) => Math.max(1, current - 1))} className="rounded-lg border bg-white px-3 py-2 text-sm font-bold disabled:opacity-40">Anterior</button><button type="button" disabled={manualPage >= manualPagination.totalPages || manualLoading} onClick={() => setManualPage((current) => current + 1)} className="rounded-lg border bg-white px-3 py-2 text-sm font-bold disabled:opacity-40">Siguiente</button><button type="button" onClick={sendManual} disabled={manualSending || !manualSelectedIds.length || !messageHub?.configured} className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-40">{manualSending ? <LoaderCircle size={17} className="animate-spin" /> : <Send size={17} />}Enviar prueba manual</button></div></div>
+    </section>}
 
     <section className="overflow-hidden rounded-xl border bg-white shadow-sm">
       <div className="border-b p-4">
@@ -2173,12 +2302,12 @@ function ClientesPisoPanel({ messageHub, onTabChange }) {
         {sentBaseFilters.modo === "intervalo" && sentBaseFilters.desde && sentBaseFilters.hasta && sentBaseFilters.desde > sentBaseFilters.hasta && <p className="mt-2 text-sm font-semibold text-red-600">La fecha inicial no puede ser posterior a la fecha final.</p>}
       </div>
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[1050px] text-sm">
-          <thead className="bg-gray-50 text-left text-xs uppercase text-gray-500"><tr><th className="px-3 py-3">Fecha</th><th className="px-3 py-3">Cliente</th><th className="px-3 py-3">Cédula</th><th className="px-3 py-3">Teléfono</th><th className="px-3 py-3">Agencia</th><th className="px-3 py-3">Canal</th><th className="px-3 py-3">Situación</th><th className="px-3 py-3">Estado</th><th className="px-3 py-3">Novedad</th></tr></thead>
+        <table className="w-full min-w-[1200px] text-sm">
+          <thead className="bg-gray-50 text-left text-xs uppercase text-gray-500"><tr><th className="px-3 py-3">Fecha</th><th className="px-3 py-3">Cliente</th><th className="px-3 py-3">Cédula</th><th className="px-3 py-3">Teléfono</th><th className="px-3 py-3">Agencia</th><th className="px-3 py-3">Contrato</th><th className="px-3 py-3">Canal</th><th className="px-3 py-3">Situación</th><th className="px-3 py-3">Estado</th><th className="px-3 py-3">Novedad</th></tr></thead>
           <tbody className="divide-y">
-            {sentBase.map((record) => <tr key={record.id} className="align-top"><td className="whitespace-nowrap px-3 py-3">{record.fechaOrigen || "—"}</td><td className="px-3 py-3 font-semibold text-gray-900">{record.cliente || "—"}</td><td className="px-3 py-3">{record.cedula || "—"}</td><td className="px-3 py-3">{record.telefono || "—"}</td><td className="px-3 py-3">{record.agencia || "—"}</td><td className="px-3 py-3">{record.instanceIndex ? `WA#${record.instanceIndex}` : "—"}</td><td className="px-3 py-3"><span className={`rounded-full px-2 py-1 text-xs font-bold ${statusClass(record.estadoEnvio)}`}>{DETAIL_STATUS[record.estadoEnvio] || record.estadoEnvio}</span></td><td className="px-3 py-3">{record.yaEnviado ? <span className="inline-flex items-center gap-1 rounded-full bg-green-100 px-2 py-1 text-xs font-bold text-green-800"><CheckCircle2 size={13} />Enviado</span> : <span className="rounded-full bg-gray-100 px-2 py-1 text-xs font-bold text-gray-600">No enviado</span>}</td><td className="max-w-xs px-3 py-3 text-xs text-red-700">{record.errorEnvio || "—"}</td></tr>)}
-            {!sentBaseLoading && !sentBase.length && <tr><td colSpan="9" className="px-4 py-10 text-center text-sm text-gray-500">No hay clientes para el intervalo seleccionado.</td></tr>}
-            {sentBaseLoading && <tr><td colSpan="9" className="px-4 py-10 text-center text-sm text-gray-500"><LoaderCircle size={18} className="mr-2 inline animate-spin" />Cargando base...</td></tr>}
+            {sentBase.map((record) => <tr key={record.id} className="align-top"><td className="whitespace-nowrap px-3 py-3">{record.fechaOrigen || "—"}</td><td className="px-3 py-3 font-semibold text-gray-900">{record.cliente || "—"}</td><td className="px-3 py-3">{record.cedula || "—"}</td><td className="px-3 py-3">{record.telefono || "—"}</td><td className="px-3 py-3">{record.agencia || "—"}</td><td className="px-3 py-3"><span className={`rounded-full px-2 py-1 text-xs font-bold ${contractClass(record.contrato)}`}>{record.contrato || "—"}</span></td><td className="px-3 py-3">{record.instanceIndex ? `WA#${record.instanceIndex}` : "—"}</td><td className="px-3 py-3"><span className={`rounded-full px-2 py-1 text-xs font-bold ${statusClass(record.estadoEnvio)}`}>{DETAIL_STATUS[record.estadoEnvio] || record.estadoEnvio}</span></td><td className="px-3 py-3">{record.yaEnviado ? <span className="inline-flex items-center gap-1 rounded-full bg-green-100 px-2 py-1 text-xs font-bold text-green-800"><CheckCircle2 size={13} />Enviado</span> : <span className="rounded-full bg-gray-100 px-2 py-1 text-xs font-bold text-gray-600">No enviado</span>}</td><td className="max-w-xs px-3 py-3 text-xs text-red-700">{record.errorEnvio || "—"}</td></tr>)}
+            {!sentBaseLoading && !sentBase.length && <tr><td colSpan="10" className="px-4 py-10 text-center text-sm text-gray-500">No hay clientes para el intervalo seleccionado.</td></tr>}
+            {sentBaseLoading && <tr><td colSpan="10" className="px-4 py-10 text-center text-sm text-gray-500"><LoaderCircle size={18} className="mr-2 inline animate-spin" />Cargando base...</td></tr>}
           </tbody>
         </table>
       </div>
@@ -2190,7 +2319,7 @@ function ClientesPisoPanel({ messageHub, onTabChange }) {
 
     <section className="grid gap-5 xl:grid-cols-[340px_1fr]">
       <div className="rounded-xl border bg-white shadow-sm"><div className="border-b p-4"><h2 className="font-bold text-gray-900">Lotes diarios</h2><p className="text-xs text-gray-500">La fecha corresponde a la solicitud Uphone.</p></div><div className="max-h-[620px] divide-y overflow-auto">{lotes.map((lot) => <button key={lot.id} type="button" onClick={() => loadBatch(lot.id).catch((requestError) => setError(errorMessage(requestError)))} className={`w-full p-4 text-left hover:bg-gray-50 ${String(selectedBatch?.id) === String(lot.id) ? "bg-green-50" : ""}`}><div className="flex justify-between gap-2"><strong className="text-sm text-gray-900">{lot.fechaOrigen}</strong><span className={`rounded-full px-2 py-1 text-xs font-bold ${statusClass(lot.estado)}`}>{lot.estado}</span></div><p className="mt-1 text-xs text-gray-500">{lot.total} registros · {lot.pendientes} preparados · {lot.excluidos} excluidos · {lot.errores} errores</p></button>)}{!lotes.length && <p className="p-6 text-center text-sm text-gray-500">Aún no existen lotes procesados.</p>}</div></div>
-      <div className="overflow-hidden rounded-xl border bg-white shadow-sm">{selectedBatch ? <><div className="border-b p-4"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-bold text-gray-900">Lote del {selectedBatch.fechaOrigen}</h2><p className="text-xs text-gray-500">Ejecución {selectedBatch.ejecucionId ? `#${selectedBatch.ejecucionId}` : "sin envío"}</p></div><button type="button" onClick={() => loadBatch(selectedBatch.id)} className="rounded-lg border p-2 text-gray-600" aria-label="Actualizar progreso del lote"><RefreshCcw size={17} /></button></div><div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">{Object.entries(selectedBatch.resumen || {}).map(([key, value]) => <div key={key} className="rounded-lg bg-gray-50 p-3 text-center"><div className="text-xl font-bold text-gray-900">{value}</div><div className="text-xs capitalize text-gray-500">{key}</div></div>)}</div></div><div className="max-h-[520px] overflow-auto"><table className="min-w-[900px] w-full text-sm"><thead className="sticky top-0 bg-gray-50 text-left text-xs uppercase text-gray-500"><tr><th className="px-3 py-3">Fecha origen</th><th className="px-3 py-3">Agencia</th><th className="px-3 py-3">Cliente</th><th className="px-3 py-3">Teléfono</th><th className="px-3 py-3">Instancia</th><th className="px-3 py-3">Sincronización</th><th className="px-3 py-3">Envío</th><th className="px-3 py-3">Novedad</th></tr></thead><tbody className="divide-y">{(selectedBatch.detalles || []).map((detail) => <tr key={detail.id}><td className="px-3 py-3">{selectedBatch.fechaOrigen}</td><td className="px-3 py-3">{detail.agencia || "—"}</td><td className="px-3 py-3 font-semibold">{detail.cliente || "—"}</td><td className="px-3 py-3">{detail.telefono || "—"}</td><td className="px-3 py-3">{detail.instanceIndex ? `WA#${detail.instanceIndex}` : "—"}</td><td className="px-3 py-3"><span className={`rounded-full px-2 py-1 text-xs font-bold ${statusClass(detail.syncStatus)}`}>{detail.syncStatus}</span></td><td className="px-3 py-3"><span className={`rounded-full px-2 py-1 text-xs font-bold ${statusClass(detail.estadoEnvio)}`}>{detail.estadoEnvio}</span></td><td className="max-w-xs px-3 py-3 text-xs text-red-700">{detail.errorEnvio || "—"}</td></tr>)}</tbody></table></div></> : <div className="p-12 text-center text-sm text-gray-500"><Eye className="mx-auto mb-2" />Seleccione un lote para revisar su progreso.</div>}</div>
+      <div className="overflow-hidden rounded-xl border bg-white shadow-sm">{selectedBatch ? <><div className="border-b p-4"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-bold text-gray-900">Lote del {selectedBatch.fechaOrigen}</h2><p className="text-xs text-gray-500">Ejecución {selectedBatch.ejecucionId ? `#${selectedBatch.ejecucionId}` : "sin envío"}</p></div><button type="button" onClick={() => loadBatch(selectedBatch.id)} className="rounded-lg border p-2 text-gray-600" aria-label="Actualizar progreso del lote"><RefreshCcw size={17} /></button></div><div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">{Object.entries(selectedBatch.resumen || {}).map(([key, value]) => <div key={key} className="rounded-lg bg-gray-50 p-3 text-center"><div className="text-xl font-bold text-gray-900">{value}</div><div className="text-xs capitalize text-gray-500">{key}</div></div>)}</div></div><div className="max-h-[520px] overflow-auto"><table className="min-w-[1050px] w-full text-sm"><thead className="sticky top-0 bg-gray-50 text-left text-xs uppercase text-gray-500"><tr><th className="px-3 py-3">Fecha origen</th><th className="px-3 py-3">Agencia</th><th className="px-3 py-3">Cliente</th><th className="px-3 py-3">Teléfono</th><th className="px-3 py-3">Contrato</th><th className="px-3 py-3">Instancia</th><th className="px-3 py-3">Sincronización</th><th className="px-3 py-3">Envío</th><th className="px-3 py-3">Novedad</th></tr></thead><tbody className="divide-y">{(selectedBatch.detalles || []).map((detail) => <tr key={detail.id}><td className="px-3 py-3">{selectedBatch.fechaOrigen}</td><td className="px-3 py-3">{detail.agencia || "—"}</td><td className="px-3 py-3 font-semibold">{detail.cliente || "—"}</td><td className="px-3 py-3">{detail.telefono || "—"}</td><td className="px-3 py-3"><span className={`rounded-full px-2 py-1 text-xs font-bold ${contractClass(detail.contrato)}`}>{detail.contrato || "—"}</span></td><td className="px-3 py-3">{detail.instanceIndex ? `WA#${detail.instanceIndex}` : "—"}</td><td className="px-3 py-3"><span className={`rounded-full px-2 py-1 text-xs font-bold ${statusClass(detail.syncStatus)}`}>{detail.syncStatus}</span></td><td className="px-3 py-3"><span className={`rounded-full px-2 py-1 text-xs font-bold ${statusClass(detail.estadoEnvio)}`}>{detail.estadoEnvio}</span></td><td className="max-w-xs px-3 py-3 text-xs text-red-700">{detail.errorEnvio || "—"}</td></tr>)}</tbody></table></div></> : <div className="p-12 text-center text-sm text-gray-500"><Eye className="mx-auto mb-2" />Seleccione un lote para revisar su progreso.</div>}</div>
     </section>
   </div>;
 }

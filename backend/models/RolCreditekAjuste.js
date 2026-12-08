@@ -165,6 +165,12 @@ const RolCreditekAjuste = sequelize.define(
         isIn: [["NOMINA", "PENDIENTE_PAGO", "OCULTO"]],
       },
     },
+    novedadTexto: {
+      type: DataTypes.TEXT,
+      allowNull: false,
+      defaultValue: "",
+      validate: { len: [0, 2000] },
+    },
     actualizadoPorId: {
       type: DataTypes.INTEGER,
       allowNull: true,

@@ -114,7 +114,7 @@ exports.obtenerReporteAuditoria = async ({
       {
         model: Agencia,
         as: "agencia",
-        attributes: ["nombre"],
+        attributes: ["id", "nombre"],
         ...(agenciaId &&
           agenciaId !== "todas" && {
             where: { id: agenciaId },
@@ -127,6 +127,7 @@ exports.obtenerReporteAuditoria = async ({
     where: whereVenta,
     attributes: [
       "id",
+      "usuarioAgenciaId",
       "clienteId",
       "fecha",
       "validada",
@@ -386,7 +387,7 @@ exports.obtenerReporte = async ({
       {
         model: Agencia,
         as: "agencia",
-        attributes: ["nombre"],
+        attributes: ["id", "nombre"],
         ...(agenciaId &&
           agenciaId !== "todas" && {
             where: { id: agenciaId },
@@ -1731,6 +1732,9 @@ const flattenVentasAuditoria = (ventas) => {
         venta,
         detalle,
         id: venta.id,
+        usuarioAgenciaId: venta.usuarioAgenciaId || venta.usuarioAgencia?.id || null,
+        usuarioId: venta.usuarioAgencia?.usuario?.id || null,
+        agenciaId: venta.usuarioAgencia?.agencia?.id || null,
         detalleVentaId: detalle.id,
         modeloId: detalle.modeloId,
         fecha: normalizarFecha(venta.fecha),
@@ -2111,6 +2115,109 @@ const auditarRegistrosPdf = async ({ tipo, registrosPdf, ventas }) => {
 
 exports.auditarRegistrosPdf = auditarRegistrosPdf;
 
+exports.listarRelacionesUsuarioAgenciaAuditoria = async (req, res) => {
+  try {
+    const relaciones = await UsuarioAgencia.findAll({
+      where: { activo: true },
+      attributes: ["id", "usuarioId", "agenciaId", "activo"],
+      include: [
+        {
+          model: Usuario,
+          as: "usuario",
+          attributes: ["id", "nombre", "activo"],
+          required: true,
+          where: { activo: true },
+        },
+        {
+          model: Agencia,
+          as: "agencia",
+          attributes: ["id", "nombre", "activo"],
+          required: true,
+          where: { activo: true },
+        },
+      ],
+      order: [
+        [{ model: Agencia, as: "agencia" }, "nombre", "ASC"],
+        [{ model: Usuario, as: "usuario" }, "nombre", "ASC"],
+      ],
+    });
+
+    return res.json({
+      ok: true,
+      relaciones: relaciones.map((relacion) => ({
+        id: relacion.id,
+        usuarioId: relacion.usuarioId,
+        agenciaId: relacion.agenciaId,
+        usuario: relacion.usuario
+          ? { id: relacion.usuario.id, nombre: relacion.usuario.nombre }
+          : null,
+        agencia: relacion.agencia
+          ? { id: relacion.agencia.id, nombre: relacion.agencia.nombre }
+          : null,
+      })),
+    });
+  } catch (error) {
+    console.error("Error listando relaciones usuario-agencia para auditoria:", error);
+    return res.status(500).json({
+      ok: false,
+      message: "No se pudieron cargar las relaciones de usuario y agencia",
+    });
+  }
+};
+
+exports.actualizarRelacionVentaAuditoria = async (req, res) => {
+  try {
+    const ventaId = Number(req.params.ventaId);
+    const usuarioAgenciaId = Number(req.body?.usuarioAgenciaId);
+    if (!Number.isInteger(ventaId) || ventaId <= 0 || !Number.isInteger(usuarioAgenciaId) || usuarioAgenciaId <= 0) {
+      return res.status(400).json({
+        ok: false,
+        message: "La venta y la relacion usuario-agencia son obligatorias",
+      });
+    }
+
+    const [venta, relacion] = await Promise.all([
+      Venta.findByPk(ventaId),
+      UsuarioAgencia.findByPk(usuarioAgenciaId, {
+        include: [
+          { model: Usuario, as: "usuario", attributes: ["id", "nombre", "activo"] },
+          { model: Agencia, as: "agencia", attributes: ["id", "nombre", "activo"] },
+        ],
+      }),
+    ]);
+
+    if (!venta) {
+      return res.status(404).json({ ok: false, message: "Venta no encontrada" });
+    }
+    if (!relacion || !relacion.activo || relacion.usuario?.activo === false || relacion.agencia?.activo === false) {
+      return res.status(400).json({
+        ok: false,
+        message: "La relacion de usuario y agencia no esta activa",
+      });
+    }
+
+    await venta.update({ usuarioAgenciaId: relacion.id });
+    return res.json({
+      ok: true,
+      message: "Relacion de la venta actualizada",
+      venta: {
+        id: venta.id,
+        usuarioAgenciaId: relacion.id,
+        usuarioId: relacion.usuarioId,
+        agenciaId: relacion.agenciaId,
+        vendedor: relacion.usuario?.nombre || "",
+        agencia: relacion.agencia?.nombre || "",
+      },
+    });
+  } catch (error) {
+    console.error("Error actualizando relacion usuario-agencia de la venta:", error);
+    return res.status(500).json({
+      ok: false,
+      message: "No se pudo actualizar la relacion de la venta",
+    });
+  }
+};
+
 
 const obtenerDiaSemana = (fecha) => {
   const dias = [
@@ -2139,6 +2246,9 @@ exports.formatearReporte = (ventas) => {
 
       filas.push({
         id: venta.id,
+        usuarioAgenciaId: venta.usuarioAgenciaId || venta.usuarioAgencia?.id || null,
+        usuarioId: venta.usuarioAgencia?.usuario?.id || null,
+        agenciaId: venta.usuarioAgencia?.agencia?.id || null,
         detalleVentaId: detalle.id,
         modeloId: detalle.modeloId,
         activo: venta.activo,

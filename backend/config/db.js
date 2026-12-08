@@ -2040,6 +2040,17 @@ const ensureRolesCreditekResumenSchema = async (queryInterface, tables) => {
     },
   );
 
+  await addColumnIfMissing(
+    queryInterface,
+    "roles_creditek_ajustes",
+    "novedadTexto",
+    {
+      type: Sequelize.TEXT,
+      allowNull: false,
+      defaultValue: "",
+    },
+  );
+
   await sequelize.query(`
     UPDATE roles_creditek_ajustes
     SET "estadoNomina" = 'NOMINA'

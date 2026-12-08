@@ -40,6 +40,7 @@ const EMPTY_FILTERS = {
   fechaHasta: "",
   usuariosUphone: [],
   agencia: "",
+  canal: "",
   preset: "all",
 };
 
@@ -135,7 +136,7 @@ const shiftIsoDate = (isoDate, days) => {
   return date.toISOString().slice(0, 10);
 };
 
-const createDashboardFilters = (preset = "today", usuariosUphone = [], agencia = "") => {
+const createDashboardFilters = (preset = "today", usuariosUphone = [], agencia = "", canal = "") => {
   const today = getTodayInEcuador();
   let fechaDesde = today;
   if (preset === "last7") fechaDesde = shiftIsoDate(today, -6);
@@ -145,16 +146,16 @@ const createDashboardFilters = (preset = "today", usuariosUphone = [], agencia =
   }
   if (preset === "month") fechaDesde = `${today.slice(0, 7)}-01`;
   if (preset === "year") fechaDesde = `${today.slice(0, 4)}-01-01`;
-  return { preset, fechaDesde, fechaHasta: today, usuariosUphone, agencia };
+  return { preset, fechaDesde, fechaHasta: today, usuariosUphone, agencia, canal };
 };
 
-const createSolicitudFilters = (preset = "all", usuariosUphone = [], agencia = "") => {
+const createSolicitudFilters = (preset = "all", usuariosUphone = [], agencia = "", canal = "") => {
   if (preset === "all") {
-    return { ...EMPTY_FILTERS, preset, usuariosUphone, agencia };
+    return { ...EMPTY_FILTERS, preset, usuariosUphone, agencia, canal };
   }
   return {
     ...EMPTY_FILTERS,
-    ...createDashboardFilters(preset, usuariosUphone, agencia),
+    ...createDashboardFilters(preset, usuariosUphone, agencia, canal),
   };
 };
 
@@ -163,6 +164,7 @@ const dashboardFiltersAreEqual = (left, right) =>
   && left.fechaDesde === right.fechaDesde
   && left.fechaHasta === right.fechaHasta
   && left.agencia === right.agencia
+  && left.canal === right.canal
   && left.usuariosUphone.length === right.usuariosUphone.length
   && left.usuariosUphone.every((usuario, index) => usuario === right.usuariosUphone[index]);
 
@@ -291,7 +293,7 @@ const DashboardDateFilters = ({
       </div>
     </div>
 
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(190px,0.8fr)_minmax(280px,1.2fr)_160px_160px] xl:items-end">
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(170px,0.7fr)_minmax(170px,0.7fr)_minmax(260px,1.2fr)_150px_150px] xl:items-end">
       <label className="text-xs font-semibold text-slate-600">
         Agencia
         <select
@@ -301,6 +303,18 @@ const DashboardDateFilters = ({
         >
           <option value="">Todas las agencias</option>
           {agencies.map((agency) => <option key={agency} value={agency}>{agency}</option>)}
+        </select>
+      </label>
+      <label className="text-xs font-semibold text-slate-600">
+        Canal comercial
+        <select
+          value={filters.canal}
+          onChange={(event) => onChange((current) => ({ ...current, canal: event.target.value }))}
+          className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-100"
+        >
+          <option value="">Todos los canales</option>
+          <option value="Piso">Piso</option>
+          <option value="Call Center">Call Center</option>
         </select>
       </label>
       <div className="text-xs font-semibold text-slate-600">
@@ -756,10 +770,12 @@ export default function SolicitudesUphone() {
           fechaHasta: appliedFilters.fechaHasta,
           usuariosUphone: appliedFilters.usuariosUphone.join(","),
           agencia: appliedFilters.agencia,
+          canal: appliedFilters.canal,
           dashboardFechaDesde: appliedDashboardFilters.fechaDesde,
           dashboardFechaHasta: appliedDashboardFilters.fechaHasta,
           dashboardUsuariosUphone: appliedDashboardFilters.usuariosUphone.join(","),
           dashboardAgencia: appliedDashboardFilters.agencia,
+          dashboardCanal: appliedDashboardFilters.canal,
           page,
           pageSize: 25,
         },
@@ -807,6 +823,16 @@ export default function SolicitudesUphone() {
     return () => window.clearTimeout(debounceId);
   }, [dashboardFilters]);
 
+  useEffect(() => {
+    const debounceId = window.setTimeout(() => {
+      if (appliedFilters.canal === filters.canal) return;
+      setPage(1);
+      setAppliedFilters((current) => ({ ...current, canal: filters.canal }));
+    }, 500);
+
+    return () => window.clearTimeout(debounceId);
+  }, [appliedFilters.canal, filters.canal]);
+
   const applyFilters = (event) => {
     event.preventDefault();
     if (
@@ -837,6 +863,7 @@ export default function SolicitudesUphone() {
       preset,
       filters.usuariosUphone,
       filters.agencia,
+      filters.canal,
     );
     const nextFilters = {
       ...filters,
@@ -860,6 +887,7 @@ export default function SolicitudesUphone() {
           fechaHasta: appliedFilters.fechaHasta,
           usuariosUphone: appliedFilters.usuariosUphone.join(","),
           agencia: appliedFilters.agencia,
+          canal: appliedFilters.canal,
         },
         responseType: "blob",
       });
@@ -929,6 +957,7 @@ export default function SolicitudesUphone() {
       preset,
       dashboardFilters.usuariosUphone,
       dashboardFilters.agencia,
+      dashboardFilters.canal,
     );
     setDashboardFilters(nextFilters);
   };
@@ -1056,7 +1085,7 @@ export default function SolicitudesUphone() {
                 ))}
               </div>
             </div>
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-8">
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-9">
               <label className="text-xs font-semibold text-slate-600 sm:col-span-2">
                 Buscar
                 <input
@@ -1089,6 +1118,21 @@ export default function SolicitudesUphone() {
                   {(data.dashboard?.agenciasDisponibles || []).map((agencia) => (
                     <option key={agencia} value={agencia}>{agencia}</option>
                   ))}
+                </select>
+              </label>
+              <label className="text-xs font-semibold text-slate-600">
+                Canal comercial
+                <select
+                  value={filters.canal}
+                  onChange={(event) => setFilters((current) => ({
+                    ...current,
+                    canal: event.target.value,
+                  }))}
+                  className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm outline-none focus:border-teal-500 focus:ring-2 focus:ring-teal-100"
+                >
+                  <option value="">Todos</option>
+                  <option value="Piso">Piso</option>
+                  <option value="Call Center">Call Center</option>
                 </select>
               </label>
               <div className="text-xs font-semibold text-slate-600 xl:col-span-2">

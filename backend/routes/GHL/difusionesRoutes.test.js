@@ -24,6 +24,8 @@ describe("rutas de difusiones GHL", () => {
     expect(source).toContain('router.delete("/categorias/:id"');
     expect(source).toContain('router.post("/vista-previa"');
     expect(source).toContain('router.post("/enviar"');
+    expect(source).toContain('router.get("/clientes-piso/manual/clientes"');
+    expect(source).toContain('router.post("/clientes-piso/manual/enviar"');
     expect(source).toContain('router.get("/ejecuciones/activa"');
     expect(source).toContain('router.get("/ejecuciones", controller.executions)');
     expect(source).toContain('router.get("/ejecuciones/:id"');

@@ -128,6 +128,12 @@ router.get(
   auditoriaVentasController.obtenerControlCajaVentasContado,
 );
 
+router.get(
+  "/ventas/usuario-agencias",
+  accesoAuditoria,
+  auditoriaVentasController.listarRelacionesUsuarioAgenciaAuditoria,
+);
+
 router.post(
   "/ventas/importar-pdf",
   accesoAuditoria,
@@ -163,6 +169,12 @@ router.patch(
   "/ventas/:ventaId/comentario-auditoria",
   accesoAuditoria,
   auditoriaVentasController.actualizarComentarioAuditoriaVenta,
+);
+
+router.patch(
+  "/ventas/:ventaId/usuario-agencia",
+  accesoAuditoria,
+  auditoriaVentasController.actualizarRelacionVentaAuditoria,
 );
 
 router.patch(

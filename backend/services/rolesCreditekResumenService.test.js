@@ -609,6 +609,36 @@ describe("fondos de reserva de nomina", () => {
     ]);
   });
 
+  test("guarda novedad como texto libre", async () => {
+    Usuario.count.mockResolvedValue(1);
+    const update = jest.fn().mockResolvedValue(undefined);
+    RolCreditekAjuste.findOrCreate.mockResolvedValue([{ update }, false]);
+
+    await guardarNomina({ anio: 2026, mes: 9, registros: [{
+      usuarioId: 4,
+      fondosReservaManual: 20,
+      novedadTexto: "  Permiso personal  ",
+    }] }, 7);
+
+    expect(update).toHaveBeenCalledWith({
+      usuarioId: 4,
+      anio: 2026,
+      mes: 9,
+      fondosReservaManual: 20,
+      novedadTexto: "Permiso personal",
+      actualizadoPorId: 7,
+    }, { transaction: { id: "tx" } });
+  });
+
+  test("rechaza textos de nomina mayores a 2000 caracteres", async () => {
+    await expect(guardarNomina({ anio: 2026, mes: 9, registros: [{
+      usuarioId: 4,
+      fondosReservaManual: 20,
+      novedadTexto: "x".repeat(2001),
+    }] }, 7)).rejects.toMatchObject({ statusCode: 400 });
+    expect(RolCreditekAjuste.findOrCreate).not.toHaveBeenCalled();
+  });
+
   test.each([-1, "abc", 10000000000, undefined])("rechaza fondos invalidos %s antes de escribir", async (valor) => {
     await expect(guardarNomina({ anio: 2026, mes: 9, registros: [
       { usuarioId: 4, fondosReservaManual: 20 },

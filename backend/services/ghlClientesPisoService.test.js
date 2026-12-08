@@ -105,8 +105,8 @@ describe("clientes piso", () => {
     const query = jest.fn()
       .mockResolvedValueOnce([{ total: 2 }])
       .mockResolvedValueOnce([
-        { id: 1, cliente: "Enviado", telefono: "0991111111", estadoEnvio: "sent", instanceIndex: 2 },
-        { id: 2, cliente: "Pendiente", telefono: "0992222222", estadoEnvio: "pending", instanceIndex: 3 },
+        { id: 1, cliente: "Enviado", telefono: "0991111111", contrato: "SOLICITUD APROBADA", estadoEnvio: "sent", instanceIndex: 2 },
+        { id: 2, cliente: "Pendiente", telefono: "0992222222", contrato: "SOLICITUD REVISION", estadoEnvio: "pending", instanceIndex: 3 },
       ]);
 
     const result = await service.listSentBase(
@@ -115,17 +115,102 @@ describe("clientes piso", () => {
     );
     expect(result.pagination).toMatchObject({ pageSize: 20, total: 2 });
     expect(result.registros.map((item) => item.yaEnviado)).toEqual([true, false]);
-    expect(result.registros[0]).toMatchObject({ estadoEnvio: "sent", instanceIndex: 2 });
+    expect(result.registros[0]).toMatchObject({ contrato: "SOLICITUD APROBADA", estadoEnvio: "sent", instanceIndex: 2 });
     expect(query.mock.calls[0][0]).toMatch(/q\.estado = 'sent'/);
     expect(query.mock.calls[0][0]).toMatch(/FROM clientes_agencias s/);
     expect(query.mock.calls[0][0]).toMatch(/MATRIZ/);
     expect(query.mock.calls[0][0]).toMatch(/CAUPICHO/);
     expect(query.mock.calls[0][0]).toMatch(/SANGOLQUI/);
     expect(query.mock.calls[0][0]).toMatch(/NOT IN \('0999999999', '9999999999', '593999999999'\)/);
+    expect(query.mock.calls[1][0]).toMatch(/s\."estadoContrato" AS contrato/);
   });
 
   test("rechaza intervalos de fechas invertidos en la base", async () => {
     await expect(service.listSentBase({ desde: "2026-12-08", hasta: "2026-12-01" }))
       .rejects.toMatchObject({ code: "GHL_FLOOR_HISTORY_RANGE_INVALID" });
+  });
+
+  test("lista para selección manual solo clientes únicos que siguen elegibles", async () => {
+    const query = jest.fn().mockResolvedValue([
+      { id: 3, cliente: "Cliente reciente", cedula: "1711111111", telefonoSolicitud: "0991111111", estado: "APROBADA", estadoSolicitud: "APROBADA", estadoContrato: "SOLICITUD APROBADA", fechaOrigen: "2026-12-07" },
+      { id: 2, cliente: "Cliente repetido", cedula: "1711111111", telefonoSolicitud: "0992222222", estado: "APROBADA", estadoSolicitud: "APROBADA", estadoContrato: "SOLICITUD APROBADA AUTOMATICO", fechaOrigen: "2026-12-06" },
+      { id: 1, cliente: "Sin teléfono", cedula: "1722222222", estado: "SOLICITUD APROBADA", estadoSolicitud: "SOLICITUD APROBADA" },
+    ]);
+
+    const result = await service.listManualCandidates({ page: 1, pageSize: 25 }, { query });
+
+    expect(result.pagination.total).toBe(1);
+    expect(result.clientes[0]).toMatchObject({ id: "3", cliente: "Cliente reciente", contrato: "SOLICITUD APROBADA", estadoSolicitud: "APROBADA" });
+    expect(query.mock.calls[0][0]).toMatch(/NULLIF\(s\."estadoContrato", ''\)/);
+    expect(query.mock.calls[0][0]).toMatch(/SOLICITUD_APROBADA_AUTOMATICO/);
+    expect(query.mock.calls[0][0]).toMatch(/CONTRATO_APROBADO/);
+  });
+
+  test("filtra la selección manual por fechas, estado, contrato y cantidad", async () => {
+    const query = jest.fn().mockResolvedValue([
+      { id: 4, cliente: "Automático", cedula: "1744444444", telefonoSolicitud: "0994444444", estado: "REVISION", estadoSolicitud: "REVISION", estadoContrato: "SOLICITUD APROBADA AUTOMATICO", fechaOrigen: "2026-12-08" },
+      { id: 3, cliente: "Aprobado", cedula: "1733333333", telefonoSolicitud: "0993333333", estado: "APROBADA", estadoSolicitud: "APROBADA", estadoContrato: "SOLICITUD APROBADA", fechaOrigen: "2026-12-07" },
+    ]);
+
+    const result = await service.listManualCandidates({
+      desde: "2026-12-08",
+      hasta: "2026-12-08",
+      estado: "REVISION",
+      contrato: "SOLICITUD APROBADA AUTOMATICO",
+      pageSize: 1,
+    }, { query });
+
+    expect(result.registros).toBeUndefined();
+    expect(result.clientes).toHaveLength(1);
+    expect(result.clientes[0]).toMatchObject({ id: "4", estadoSolicitud: "REVISION", contrato: "SOLICITUD APROBADA AUTOMATICO" });
+    expect(result.pagination).toMatchObject({ pageSize: 1, total: 1 });
+    expect(result.filtros).toEqual({
+      estados: ["APROBADA", "REVISION"],
+      contratos: ["SOLICITUD APROBADA", "SOLICITUD APROBADA AUTOMATICO"],
+    });
+  });
+
+  test("crea difusión manual únicamente con las solicitudes seleccionadas y revalidadas", async () => {
+    Mensaje.findAll.mockResolvedValue([{ id: 8, contenido: "Mensaje de prueba", imagenUrl: null, imagenNombre: null }]);
+    const query = jest.fn().mockResolvedValue([
+      { id: 3, cliente: "Cliente reciente", cedula: "1711111111", telefonoSolicitud: "0991111111", estadoContrato: "SOLICITUD APROBADA" },
+    ]);
+    const requestGhl = jest.fn()
+      .mockResolvedValueOnce({ contact: { id: "contact-3", name: "Cliente reciente", phone: "+593991111111" } })
+      .mockResolvedValueOnce({});
+    const createExecution = jest.fn().mockResolvedValue({ id: "55", estado: "pending" });
+
+    const result = await service.createManualBroadcast({
+      confirmation: "ENVIAR",
+      solicitudIds: [3],
+      mensajeIds: [8],
+      instanceIndexes: [1],
+      batchSize: 1,
+      intervalMinutes: 5,
+    }, 9, {
+      query,
+      getGhlConfig: () => ({ locationId: "loc" }),
+      createGhlClient: () => ({}),
+      requestGhl,
+      createExecution,
+    });
+
+    expect(result).toMatchObject({ preparados: 1, omitidos: 0, execution: { id: "55" } });
+    expect(createExecution).toHaveBeenCalledWith(expect.objectContaining({
+      contactIds: ["contact-3"],
+      mensajes: ["Mensaje de prueba"],
+      instanceIndexes: [1],
+    }), 9, expect.objectContaining({ tagName: "clientes piso manual" }));
+  });
+
+  test("rechaza una selección manual que dejó de estar aprobada", async () => {
+    Mensaje.findAll.mockResolvedValue([{ id: 8, contenido: "Mensaje de prueba" }]);
+    await expect(service.createManualBroadcast({
+      confirmation: "ENVIAR",
+      solicitudIds: [99],
+      mensajeIds: [8],
+      instanceIndexes: [1],
+    }, 9, { query: jest.fn().mockResolvedValue([]) }))
+      .rejects.toMatchObject({ code: "GHL_FLOOR_MANUAL_CLIENT_NOT_ELIGIBLE", statusCode: 409 });
   });
 });

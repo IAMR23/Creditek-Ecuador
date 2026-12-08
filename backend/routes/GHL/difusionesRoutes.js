@@ -71,6 +71,8 @@ router.delete("/clientes-piso/mensajes/:id", controller.deleteFloorMessage);
 router.get("/clientes-piso/lotes", controller.floorBatches);
 router.get("/clientes-piso/lotes/:id", controller.floorBatch);
 router.get("/clientes-piso/base-envios", controller.floorSentBase);
+router.get("/clientes-piso/manual/clientes", controller.floorManualCandidates);
+router.post("/clientes-piso/manual/enviar", controller.sendFloorManual);
 router.get("/ejecuciones/activa", controller.activeExecution);
 router.get("/ejecuciones", controller.executions);
 router.get("/ejecuciones/:id", controller.execution);

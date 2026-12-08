@@ -36,6 +36,7 @@ const CostoHistorico = require("../../models/CostoHistorico");
 const DetalleVenta = require("../../models/DetalleVenta");
 const Task = require("../../models/Task");
 const Usuario = require("../../models/Usuario");
+const UsuarioAgencia = require("../../models/UsuarioAgencia");
 const Venta = require("../../models/Venta");
 const Entrega = require("../../models/Entrega");
 const {
@@ -295,6 +296,7 @@ describe("obtenerEntregasPorHoraCreacionDashboard", () => {
 
 const crearVentaTv = ({ ventaId, detalleId, contrato = "CONTRATO" }) => ({
   id: ventaId,
+  usuarioAgenciaId: 12,
   fecha: "2026-07-16",
   activo: true,
   cliente: {
@@ -302,8 +304,9 @@ const crearVentaTv = ({ ventaId, detalleId, contrato = "CONTRATO" }) => ({
     cedula: "",
   },
   usuarioAgencia: {
-    agencia: { nombre: "AGENCIA" },
-    usuario: { nombre: "VENDEDOR" },
+    id: 12,
+    agencia: { id: 3, nombre: "AGENCIA" },
+    usuario: { id: 5, nombre: "VENDEDOR" },
   },
   origen: { nombre: "ORIGEN" },
   detalleVenta: [
@@ -968,5 +971,105 @@ describe("comentario de auditoria de ventas", () => {
         comentarioAuditoria: "Revisar datos del PDF",
       },
     });
+  });
+});
+
+describe("relacion usuario-agencia de ventas auditoria", () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  test("incluye los identificadores de la relacion en el reporte", () => {
+    const [fila] = controller.formatearReporte([
+      crearVentaTv({ ventaId: 3802, detalleId: 3678 }),
+    ]);
+
+    expect(fila).toMatchObject({
+      id: 3802,
+      usuarioAgenciaId: 12,
+      usuarioId: 5,
+      agenciaId: 3,
+      vendedor: "VENDEDOR",
+      local: "AGENCIA",
+    });
+  });
+
+  test("lista solamente relaciones activas como destinos", async () => {
+    jest.spyOn(UsuarioAgencia, "findAll").mockResolvedValue([{
+      id: 21,
+      usuarioId: 8,
+      agenciaId: 4,
+      usuario: { id: 8, nombre: "NUEVO VENDEDOR" },
+      agencia: { id: 4, nombre: "NUEVA AGENCIA" },
+    }]);
+    const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
+
+    await controller.listarRelacionesUsuarioAgenciaAuditoria({}, res);
+
+    expect(UsuarioAgencia.findAll).toHaveBeenCalledWith(expect.objectContaining({
+      where: { activo: true },
+    }));
+    expect(res.json).toHaveBeenCalledWith({
+      ok: true,
+      relaciones: [{
+        id: 21,
+        usuarioId: 8,
+        agenciaId: 4,
+        usuario: { id: 8, nombre: "NUEVO VENDEDOR" },
+        agencia: { id: 4, nombre: "NUEVA AGENCIA" },
+      }],
+    });
+  });
+
+  test("cambia la venta a una relacion activa", async () => {
+    const update = jest.fn().mockResolvedValue(undefined);
+    jest.spyOn(Venta, "findByPk").mockResolvedValue({ id: 3802, update });
+    jest.spyOn(UsuarioAgencia, "findByPk").mockResolvedValue({
+      id: 21,
+      usuarioId: 8,
+      agenciaId: 4,
+      activo: true,
+      usuario: { id: 8, nombre: "NUEVO VENDEDOR", activo: true },
+      agencia: { id: 4, nombre: "NUEVA AGENCIA", activo: true },
+    });
+    const req = {
+      params: { ventaId: "3802" },
+      body: { usuarioAgenciaId: 21 },
+    };
+    const res = {
+      status: jest.fn().mockReturnThis(),
+      json: jest.fn(),
+    };
+
+    await controller.actualizarRelacionVentaAuditoria(req, res);
+
+    expect(update).toHaveBeenCalledWith({ usuarioAgenciaId: 21 });
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
+      ok: true,
+      venta: expect.objectContaining({
+        id: 3802,
+        usuarioAgenciaId: 21,
+        vendedor: "NUEVO VENDEDOR",
+        agencia: "NUEVA AGENCIA",
+      }),
+    }));
+  });
+
+  test("rechaza una relacion inactiva", async () => {
+    const update = jest.fn();
+    jest.spyOn(Venta, "findByPk").mockResolvedValue({ id: 3802, update });
+    jest.spyOn(UsuarioAgencia, "findByPk").mockResolvedValue({
+      id: 21,
+      activo: false,
+      usuario: { activo: true },
+      agencia: { activo: true },
+    });
+    const req = { params: { ventaId: "3802" }, body: { usuarioAgenciaId: 21 } };
+    const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
+
+    await controller.actualizarRelacionVentaAuditoria(req, res);
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(update).not.toHaveBeenCalled();
   });
 });

@@ -186,6 +186,30 @@ async function floorSentBase(req, res) {
   }
 }
 
+async function floorManualCandidates(req, res) {
+  try {
+    return res.json({ ok: true, ...await floorClientsService.listManualCandidates(req.query || {}) });
+  } catch (error) {
+    return respondError(res, error);
+  }
+}
+
+async function sendFloorManual(req, res) {
+  try {
+    const result = await floorClientsService.createManualBroadcast(req.body || {}, req.user.id);
+    setImmediate(() => broadcastScheduler.tick().catch((error) => {
+      console.error("Error iniciando difusión manual de clientes piso:", {
+        code: error.code,
+        message: error.message,
+        executionId: result.execution?.id,
+      });
+    }));
+    return res.status(202).json({ ok: true, ...result });
+  } catch (error) {
+    return respondError(res, error);
+  }
+}
+
 async function floorBatch(req, res) {
   try {
     return res.json({ ok: true, lote: await floorClientsService.getBatch(req.params.id) });
@@ -380,11 +404,13 @@ module.exports = {
   floorBatches,
   floorConfiguration,
   floorMessages,
+  floorManualCandidates,
   floorSentBase,
   pipelines,
   preview,
   savedMessages,
   send,
+  sendFloorManual,
   smartListContacts,
   smartLists,
   status,

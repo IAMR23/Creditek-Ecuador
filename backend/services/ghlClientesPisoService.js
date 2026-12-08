@@ -23,6 +23,8 @@ const {
 const TAG_NAME = "clientes piso";
 const CONTACTS_VERSION = process.env.GHL_CONTACTS_API_VERSION || "2021-07-28";
 const TARGET_AGENCIES = ["MATRIZ", "SANGOLQUI", "CAUPICHO"];
+const MANUAL_MAX_RECIPIENTS = 100;
+const MANUAL_APPROVED_STATES = ["SOLICITUD_APROBADA", "SOLICITUD_APROBADA_AUTOMATICO"];
 
 const serviceError = (message, code, statusCode = 400) => {
   const error = new Error(message);
@@ -223,6 +225,219 @@ async function loadSourceRows(fechaOrigen, dependencies = {}) {
     type: QueryTypes.SELECT,
   });
   return rows.filter((row) => agencyKind(row.agencia));
+}
+
+const manualCandidatesSql = `
+  SELECT
+    s.id, s.cedula, s."cedulaNormalizada", s.cliente,
+    s."telefonoSolicitud", s."telefonoContrato", s.estado, s.estado AS "estadoSolicitud", s."estadoContrato",
+    s."fechaSolicitud",
+    COALESCE(s."fechaSolicitudDia", (s."fechaSolicitud" AT TIME ZONE 'America/Guayaquil')::date) AS "fechaOrigen",
+    COALESCE(NULLIF(BTRIM(s.distribuidor), ''), NULLIF(BTRIM(s.matriz), '')) AS agencia,
+    FALSE AS "contratoHistorico"
+  FROM uphone_solicitudes s
+  WHERE REGEXP_REPLACE(
+    TRANSLATE(
+      UPPER(BTRIM(COALESCE(NULLIF(s."estadoContrato", ''), s.estado, ''))),
+      'ÁÉÍÓÚÜÑ', 'AEIOUUN'
+    ),
+    '[[:space:]_-]+', '_', 'g'
+  ) IN ('SOLICITUD_APROBADA', 'SOLICITUD_APROBADA_AUTOMATICO')
+    AND NOT EXISTS (
+      SELECT 1
+      FROM uphone_solicitudes historial
+      WHERE COALESCE(
+        NULLIF(historial."cedulaNormalizada", ''),
+        REGEXP_REPLACE(COALESCE(historial.cedula, ''), '[^0-9]', '', 'g')
+      ) = COALESCE(
+        NULLIF(s."cedulaNormalizada", ''),
+        REGEXP_REPLACE(COALESCE(s.cedula, ''), '[^0-9]', '', 'g')
+      )
+        AND LENGTH(COALESCE(
+          NULLIF(s."cedulaNormalizada", ''),
+          REGEXP_REPLACE(COALESCE(s.cedula, ''), '[^0-9]', '', 'g')
+        )) >= 6
+        AND REGEXP_REPLACE(
+          TRANSLATE(UPPER(BTRIM(COALESCE(historial."estadoContrato", ''))), 'ÁÉÍÓÚÜÑ', 'AEIOUUN'),
+          '[[:space:]_-]+', '_', 'g'
+        ) = 'CONTRATO_APROBADO'
+    )
+  ORDER BY s."fechaSolicitud" DESC NULLS LAST, s.id DESC
+`;
+
+async function loadManualCandidates(dependencies = {}) {
+  const query = dependencies.query || ((sql, options) => sequelize.query(sql, options));
+  const rows = await query(manualCandidatesSql, { type: QueryTypes.SELECT });
+  const seenCedulas = new Set();
+  const seenPhones = new Set();
+  const candidates = [];
+  for (const row of rows) {
+    const estadoElegibilidad = normalizarEncabezado(
+      row.estadoContrato || row.estadoSolicitud || row.estado,
+    )
+      .replace(/[\s_-]+/g, "_");
+    if (!MANUAL_APPROVED_STATES.includes(estadoElegibilidad) || row.contratoHistorico) continue;
+    const cedula = normalizarCedula(row.cedulaNormalizada || row.cedula);
+    const telefono = normalizeEcuadorMobilePhone(row.telefonoSolicitud)
+      || normalizeEcuadorMobilePhone(row.telefonoContrato);
+    if (!telefono) continue;
+    if ((cedula && seenCedulas.has(cedula)) || seenPhones.has(telefono)) continue;
+    if (cedula) seenCedulas.add(cedula);
+    seenPhones.add(telefono);
+    candidates.push({
+      ...row,
+      cedula,
+      telefono,
+      estadoSolicitud: row.estadoSolicitud || row.estado || null,
+      estado: "pending",
+      dedupeKey: cedula ? `CEDULA:${cedula}` : `TELEFONO:${telefono}`,
+    });
+  }
+  return candidates;
+}
+
+async function listManualCandidates({
+  search = "", desde, hasta, estado = "todos", contrato = "todos", page = 1, pageSize = 25,
+} = {}, dependencies = {}) {
+  const safePage = Math.max(1, Number.parseInt(page, 10) || 1);
+  const safeSize = Math.min(100, Math.max(1, Number.parseInt(pageSize, 10) || 25));
+  const term = normalizarEncabezado(search);
+  const startDate = /^\d{4}-\d{2}-\d{2}$/.test(String(desde || "")) ? String(desde) : null;
+  const endDate = /^\d{4}-\d{2}-\d{2}$/.test(String(hasta || "")) ? String(hasta) : null;
+  if (startDate && endDate && startDate > endDate) {
+    throw serviceError("La fecha inicial no puede ser posterior a la fecha final", "GHL_FLOOR_MANUAL_RANGE_INVALID");
+  }
+  const normalizedState = normalizarEncabezado(estado === "todos" ? "" : estado);
+  const normalizedContract = normalizarEncabezado(contrato === "todos" ? "" : contrato);
+  const candidates = await loadManualCandidates(dependencies);
+  const estados = [...new Set(candidates.map((candidate) => candidate.estadoSolicitud).filter(Boolean))].sort();
+  const contratos = [...new Set(candidates
+    .map((candidate) => candidate.estadoContrato || candidate.estadoSolicitud)
+    .filter(Boolean))].sort();
+  const filtered = candidates.filter((candidate) => {
+    const candidateDate = String(candidate.fechaOrigen || "").slice(0, 10);
+    const candidateState = normalizarEncabezado(candidate.estadoSolicitud);
+    const candidateContract = normalizarEncabezado(candidate.estadoContrato || candidate.estadoSolicitud);
+    if ((startDate || endDate) && !candidateDate) return false;
+    if (startDate && candidateDate < startDate) return false;
+    if (endDate && candidateDate > endDate) return false;
+    if (normalizedState && candidateState !== normalizedState) return false;
+    if (normalizedContract && candidateContract !== normalizedContract) return false;
+    if (term && !normalizarEncabezado([
+      candidate.cliente,
+      candidate.cedula,
+      candidate.telefono,
+      candidate.agencia,
+      candidate.estado,
+      candidate.estadoContrato,
+      candidate.estadoSolicitud,
+    ].filter(Boolean).join(" ")).includes(term)) return false;
+    return true;
+  });
+  const offset = (safePage - 1) * safeSize;
+  return {
+    clientes: filtered.slice(offset, offset + safeSize).map((candidate) => ({
+      id: String(candidate.id),
+      cliente: candidate.cliente || null,
+      cedula: candidate.cedula || null,
+      telefono: candidate.telefono,
+      agencia: candidate.agencia || null,
+      estadoSolicitud: candidate.estadoSolicitud || null,
+      contrato: candidate.estadoContrato || candidate.estadoSolicitud || null,
+      fechaOrigen: candidate.fechaOrigen || null,
+    })),
+    pagination: {
+      page: safePage,
+      pageSize: safeSize,
+      total: filtered.length,
+      totalPages: Math.max(1, Math.ceil(filtered.length / safeSize)),
+    },
+    filtros: { estados, contratos },
+  };
+}
+
+const normalizeManualIds = (values) => {
+  const ids = [...new Set((Array.isArray(values) ? values : [])
+    .map((value) => Number.parseInt(value, 10))
+    .filter((value) => Number.isInteger(value) && value > 0))];
+  if (!ids.length) {
+    throw serviceError("Seleccione al menos un cliente", "GHL_FLOOR_MANUAL_CLIENTS_REQUIRED");
+  }
+  if (ids.length > MANUAL_MAX_RECIPIENTS) {
+    throw serviceError(
+      `La prueba manual admite hasta ${MANUAL_MAX_RECIPIENTS} clientes`,
+      "GHL_FLOOR_MANUAL_CLIENT_LIMIT",
+    );
+  }
+  return ids;
+};
+
+async function createManualBroadcast(input = {}, userId, dependencies = {}) {
+  if (input.confirmation !== "ENVIAR") {
+    throw serviceError("La difusión manual requiere confirmación", "GHL_BROADCAST_CONFIRMATION_REQUIRED");
+  }
+  const ids = normalizeManualIds(input.solicitudIds);
+  const messageIds = [...new Set((input.mensajeIds || []).map(Number).filter(Number.isInteger))];
+  if (!messageIds.length) {
+    throw serviceError("Seleccione al menos un mensaje guardado", "GHL_FLOOR_MESSAGES_REQUIRED");
+  }
+  const instanceIndexes = normalizeInstanceIndexes(input.instanceIndexes);
+  const messages = await Mensaje.findAll({ where: { id: { [Op.in]: messageIds } } });
+  const byMessageId = new Map(messages.map((message) => [Number(message.id), message]));
+  const selectedMessages = messageIds.map((id) => byMessageId.get(id)).filter(Boolean);
+  if (selectedMessages.length !== messageIds.length) {
+    throw serviceError("Uno de los mensajes seleccionados ya no existe", "GHL_FLOOR_MESSAGE_NOT_FOUND", 404);
+  }
+
+  const currentCandidates = await loadManualCandidates(dependencies);
+  const byId = new Map(currentCandidates.map((candidate) => [Number(candidate.id), candidate]));
+  const invalidIds = ids.filter((id) => !byId.has(id));
+  if (invalidIds.length) {
+    throw serviceError(
+      "Uno o más clientes ya no cumplen las condiciones de solicitud aprobada",
+      "GHL_FLOOR_MANUAL_CLIENT_NOT_ELIGIBLE",
+      409,
+    );
+  }
+
+  const eligible = [];
+  const syncErrors = [];
+  for (const id of ids) {
+    const candidate = byId.get(id);
+    try {
+      const contact = await syncContact(candidate, dependencies);
+      eligible.push({ candidate, contact });
+    } catch (error) {
+      syncErrors.push({ solicitudId: String(id), cliente: candidate.cliente || null, motivo: error.message });
+    }
+  }
+  if (!eligible.length) {
+    throw serviceError("No se pudo preparar ningún cliente seleccionado en GHL", "GHL_FLOOR_MANUAL_SYNC_FAILED", 502);
+  }
+
+  const preloadedContacts = new Map(eligible.map(({ contact }) => [contact.id, contact]));
+  const createExecution = dependencies.createExecution || queueService.createExecution;
+  const execution = await createExecution({
+    confirmation: "ENVIAR",
+    contactIds: eligible.map(({ contact }) => contact.id),
+    preloadedContacts,
+    instanceIndexes,
+    mensajes: selectedMessages.map((message) => message.contenido),
+    imagenes: selectedMessages.map((message) => message.imagenUrl || null),
+    imageNames: selectedMessages.map((message) => message.imagenNombre || null),
+    batchSize: input.batchSize,
+    intervalMinutes: input.intervalMinutes,
+  }, userId, {
+    tagName: "clientes piso manual",
+    resolveExternalRecipients: async (value) => value,
+  });
+
+  return {
+    execution,
+    preparados: eligible.length,
+    omitidos: syncErrors.length,
+    errores: syncErrors,
+  };
 }
 
 async function listDetectedAgencies(dependencies = {}) {
@@ -554,7 +769,7 @@ async function listSentBase({ desde, hasta, estadoEnvio = "todos", page = 1, pag
     }),
     query(`${sourceCte}
       SELECT
-        s.id, s."fechaOrigen", s.cliente, s.cedula,
+        s.id, s."fechaOrigen", s.cliente, s.cedula, s."estadoContrato" AS contrato,
         COALESCE(NULLIF(BTRIM(s."telefonoSolicitud"), ''), NULLIF(BTRIM(s."telefonoContrato"), '')) AS telefono,
         s."agenciaReporte" AS agencia,
         COALESCE(q."instanceIndex", d."instanceIndex") AS "instanceIndex",
@@ -584,7 +799,7 @@ async function listSentBase({ desde, hasta, estadoEnvio = "todos", page = 1, pag
   };
 }
 
-async function getBatch(id) {
+async function getBatch(id, dependencies = {}) {
   const lot = await Lote.findByPk(id, { include: [{ model: Detalle, as: "detalles", required: false }] });
   if (!lot) throw serviceError("Lote de clientes piso no encontrado", "GHL_FLOOR_BATCH_NOT_FOUND", 404);
   const value = lot.toJSON();
@@ -596,10 +811,19 @@ async function getBatch(id) {
     ? await EjecucionDetalle.findAll({ where: { ejecucionId: value.ejecucionId } })
     : [];
   const byContact = new Map(queueDetails.map((detail) => [detail.contactId, detail.toJSON()]));
+  const solicitudIds = value.detalles.map((detail) => detail.solicitudId).filter(Boolean);
+  const query = dependencies.query || ((sql, options) => sequelize.query(sql, options));
+  const contratos = solicitudIds.length ? await query(`
+    SELECT id, "estadoContrato" AS contrato
+    FROM uphone_solicitudes
+    WHERE id IN (:solicitudIds)
+  `, { replacements: { solicitudIds }, type: QueryTypes.SELECT }) : [];
+  const contratoPorSolicitud = new Map(contratos.map((row) => [String(row.id), row.contrato || null]));
   value.detalles = value.detalles.map((detail) => {
     const queue = byContact.get(detail.contactId);
     return {
       ...detail,
+      contrato: contratoPorSolicitud.get(String(detail.solicitudId)) || null,
       estadoEnvio: queue?.estado || detail.estado,
       errorEnvio: queue?.sendError || detail.motivo,
       tagStatus: queue?.tagStatus || (detail.syncStatus === "synced" ? "tagged" : "skipped"),
@@ -615,10 +839,13 @@ async function getBatch(id) {
 }
 
 module.exports = {
+  MANUAL_APPROVED_STATES,
+  MANUAL_MAX_RECIPIENTS,
   TAG_NAME,
   TARGET_AGENCIES,
   agencyKind,
   createDailyBatch,
+  createManualBroadcast,
   createMessage,
   dateInEcuador,
   getBatch,
@@ -627,8 +854,10 @@ module.exports = {
   listBatches,
   listDetectedAgencies,
   listMessages,
+  listManualCandidates,
   listSentBase,
   loadSourceRows,
+  loadManualCandidates,
   normalizeConfig,
   prepareCandidates,
   previousEcuadorDate,

@@ -100,6 +100,14 @@ const normalizarValorOpcional = (value, label) => {
   return normalizarValor(value, label);
 };
 
+const normalizarTextoNomina = (value, label) => {
+  const texto = String(value ?? "").trim();
+  if (texto.length > 2000) {
+    throw crearError(`${label} no puede superar 2000 caracteres`);
+  }
+  return texto;
+};
+
 const normalizarDiasFalta = (value) => {
   const dias = Number(value);
   if (!Number.isInteger(dias) || dias < 0 || dias > 30) {
@@ -248,6 +256,7 @@ const serializarAjuste = (row) => {
     fondosReservaManual: value.fondosReservaManual == null ? null : redondear(value.fondosReservaManual),
     comisionVentaManual: value.comisionVentaManual == null ? null : redondear(value.comisionVentaManual),
     sancionMetaManual: value.sancionMetaManual == null ? null : redondear(value.sancionMetaManual),
+    novedadTexto: String(value.novedadTexto || ""),
     ...Object.fromEntries(
       CAMPOS_MANUALES.map((campo) => [campo, redondear(value[campo])]),
     ),
@@ -690,6 +699,9 @@ const guardarAjustes = async ({ anio, mes, registros }, actualizadoPorValue, sol
           } : {}),
           ...(registro.sancionMetaManual !== undefined ? {
             sancionMetaManual: normalizarValorOpcional(registro.sancionMetaManual, "Sancion por no llegar a meta"),
+          } : {}),
+          ...(registro.novedadTexto !== undefined ? {
+            novedadTexto: normalizarTextoNomina(registro.novedadTexto, "La novedad"),
           } : {}),
           actualizadoPorId,
         };

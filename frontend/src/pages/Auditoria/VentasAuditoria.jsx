@@ -9,6 +9,7 @@ import { jwtDecode } from "jwt-decode";
 import * as XLSX from "xlsx";
 import {
   AlertTriangle,
+  ArrowRightLeft,
   Eye,
   FileText,
   FileSpreadsheet,
@@ -301,6 +302,9 @@ const mapVentaAuditoria = (
 
   return {
     id: venta.id,
+    usuarioAgenciaId: venta.usuarioAgenciaId ?? null,
+    usuarioId: venta.usuarioId ?? null,
+    agenciaId: venta.agenciaId ?? null,
     detalleVentaId: venta.detalleVentaId,
     auditoriaId,
     auditoriaResultadoIndex,
@@ -405,6 +409,11 @@ export default function VentasAuditoria() {
   const [filaEditandoId, setFilaEditandoId] = useState("");
   const [edicionFila, setEdicionFila] = useState({});
   const [guardandoFilaId, setGuardandoFilaId] = useState("");
+  const [relacionesUsuarioAgencia, setRelacionesUsuarioAgencia] = useState([]);
+  const [ventaRelacionId, setVentaRelacionId] = useState("");
+  const [nuevaRelacionId, setNuevaRelacionId] = useState("");
+  const [guardandoRelacion, setGuardandoRelacion] = useState(false);
+  const [modalRelacionAbierto, setModalRelacionAbierto] = useState(false);
 
   useEffect(() => {
     const vendedorSeleccionado = usuarios.find(
@@ -423,6 +432,7 @@ export default function VentasAuditoria() {
       setModeloBusqueda(getModeloLabel(modeloSeleccionado));
     }
   }, [modelos, modeloId]);
+
   const [comentariosEditados, setComentariosEditados] = useState({});
   const [comentariosGuardando, setComentariosGuardando] = useState({});
   const [auditoriaCaja, setAuditoriaCaja] = useState(null);
@@ -441,6 +451,27 @@ export default function VentasAuditoria() {
         : filasFiltradasPorCliente,
     [filasFiltradasPorCliente, vistaResultados],
   );
+
+  const ventasParaRelacion = useMemo(() => {
+    const ventasUnicas = new Map();
+    filas.forEach((fila) => {
+      if (fila.id && !ventasUnicas.has(String(fila.id))) {
+        ventasUnicas.set(String(fila.id), fila);
+      }
+    });
+    return [...ventasUnicas.values()].sort((a, b) => Number(b.id) - Number(a.id));
+  }, [filas]);
+
+  useEffect(() => {
+    const ventaSeleccionada = ventasParaRelacion.find(
+      (fila) => String(fila.id) === String(ventaRelacionId),
+    );
+    setNuevaRelacionId(
+      ventaSeleccionada?.usuarioAgenciaId
+        ? String(ventaSeleccionada.usuarioAgenciaId)
+        : "",
+    );
+  }, [ventaRelacionId, ventasParaRelacion]);
 
   const resumen = useMemo(() => {
     const totalVenta = filasVisibles.reduce(
@@ -496,6 +527,16 @@ export default function VentasAuditoria() {
     }
   };
 
+  const cargarRelacionesUsuarioAgencia = async () => {
+    try {
+      const { data } = await api.get("/auditoria/ventas/usuario-agencias");
+      setRelacionesUsuarioAgencia(data.relaciones || []);
+    } catch (error) {
+      console.error("Error cargando relaciones usuario-agencia:", error);
+      setRelacionesUsuarioAgencia([]);
+    }
+  };
+
   const cargarAgencias = async () => {
     try {
       const res = await axios.get(`${API_URL}/agencias`);
@@ -534,6 +575,7 @@ export default function VentasAuditoria() {
     cargarAgencias();
     cargarUsuarios();
     cargarCatalogosFiltros();
+    cargarRelacionesUsuarioAgencia();
   }, []);
 
   useEffect(() => {
@@ -748,6 +790,64 @@ export default function VentasAuditoria() {
   const actualizarDatos = async () => {
     if (!fechaInicio || !fechaFin || fechaInicio > fechaFin) return;
     await Promise.all([fetchData(), cargarAuditoriaCaja()]);
+  };
+
+  const cambiarRelacionVenta = async () => {
+    const ventaSeleccionada = ventasParaRelacion.find(
+      (fila) => String(fila.id) === String(ventaRelacionId),
+    );
+    const relacionSeleccionada = relacionesUsuarioAgencia.find(
+      (relacion) => String(relacion.id) === String(nuevaRelacionId),
+    );
+    if (!ventaSeleccionada || !relacionSeleccionada) {
+      Swal.fire("Datos incompletos", "Seleccione una venta y una relación de destino.", "warning");
+      return;
+    }
+    if (String(ventaSeleccionada.usuarioAgenciaId) === String(nuevaRelacionId)) {
+      Swal.fire("Sin cambios", "La venta ya pertenece a esa relación de usuario y agencia.", "info");
+      return;
+    }
+
+    const confirmacion = await Swal.fire({
+      icon: "warning",
+      title: `Cambiar la venta #${ventaSeleccionada.id}`,
+      html: `Se asignará a <strong>${relacionSeleccionada.usuario?.nombre || "Sin usuario"}</strong> en <strong>${relacionSeleccionada.agencia?.nombre || "Sin agencia"}</strong>.`,
+      showCancelButton: true,
+      confirmButtonText: "Cambiar relación",
+      cancelButtonText: "Cancelar",
+      confirmButtonColor: "#2563eb",
+    });
+    if (!confirmacion.isConfirmed) return;
+
+    setGuardandoRelacion(true);
+    try {
+      const { data } = await api.patch(
+        `/auditoria/ventas/${ventaSeleccionada.id}/usuario-agencia`,
+        { usuarioAgenciaId: Number(nuevaRelacionId) },
+      );
+      setFilas((actuales) => actuales.map((fila) => (
+        String(fila.id) === String(ventaSeleccionada.id)
+          ? {
+              ...fila,
+              usuarioAgenciaId: data.venta.usuarioAgenciaId,
+              usuarioId: data.venta.usuarioId,
+              agenciaId: data.venta.agenciaId,
+              Vendedor: data.venta.vendedor,
+              Agencia: data.venta.agencia,
+            }
+          : fila
+      )));
+      setModalRelacionAbierto(false);
+      Swal.fire("Venta actualizada", "Se cambió el vendedor y la agencia de la venta.", "success");
+    } catch (error) {
+      Swal.fire(
+        "No se pudo actualizar",
+        error.response?.data?.message || "No se pudo cambiar la relación de la venta.",
+        "error",
+      );
+    } finally {
+      setGuardandoRelacion(false);
+    }
   };
 
   useEffect(() => {
@@ -1642,6 +1742,18 @@ export default function VentasAuditoria() {
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
+            onClick={() => {
+              setVentaRelacionId("");
+              setNuevaRelacionId("");
+              setModalRelacionAbierto(true);
+            }}
+            className="inline-flex items-center justify-center gap-2 rounded bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800"
+          >
+            <ArrowRightLeft size={18} />
+            Cambiar venta
+          </button>
+          <button
+            type="button"
             onClick={exportarExcel}
             className="inline-flex items-center justify-center gap-2 rounded bg-green-700 px-4 py-2 text-sm font-semibold text-white hover:bg-green-800"
           >
@@ -2279,6 +2391,17 @@ export default function VentasAuditoria() {
                             <>
                               <button
                                 type="button"
+                                onClick={() => {
+                                  setVentaRelacionId(String(f.id));
+                                  setModalRelacionAbierto(true);
+                                }}
+                                className="inline-flex h-8 w-8 items-center justify-center rounded bg-indigo-600 text-white hover:bg-indigo-700"
+                                title="Cambiar vendedor y agencia"
+                              >
+                                <ArrowRightLeft size={16} />
+                              </button>
+                              <button
+                                type="button"
                                 onClick={() => iniciarEdicionFila(f)}
                                 className="inline-flex h-8 w-8 items-center justify-center rounded bg-amber-500 text-white hover:bg-amber-600"
                                 title="Editar fila"
@@ -2339,6 +2462,55 @@ export default function VentasAuditoria() {
             </table>
           </div>
         </section>
+      )}
+
+      {modalRelacionAbierto && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="modal-relacion-title">
+          <div className="w-full max-w-2xl rounded-xl bg-white shadow-2xl">
+            <div className="flex items-start justify-between gap-3 border-b px-5 py-4">
+              <div className="flex items-start gap-2">
+                <ArrowRightLeft size={20} className="mt-0.5 text-blue-700" />
+                <div>
+                  <h2 id="modal-relacion-title" className="font-bold text-gray-900">Cambiar vendedor y agencia</h2>
+                  <p className="text-xs text-gray-500">La venta se reasignará mediante una relación activa de usuario y agencia.</p>
+                </div>
+              </div>
+              <button type="button" onClick={() => setModalRelacionAbierto(false)} disabled={guardandoRelacion} className="rounded p-1.5 text-gray-500 hover:bg-gray-100 disabled:opacity-50" aria-label="Cerrar modal"><X size={19} /></button>
+            </div>
+
+            <div className="space-y-4 p-5">
+              <label className="block text-sm font-medium text-gray-700">
+                Venta
+                <select value={ventaRelacionId} onChange={(event) => setVentaRelacionId(event.target.value)} disabled={guardandoRelacion} className="mt-1 w-full rounded border border-gray-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:bg-gray-100">
+                  <option value="">Seleccione una venta</option>
+                  {ventasParaRelacion.map((venta) => <option key={venta.id} value={venta.id}>#{venta.id} · {venta.Cliente || "Sin cliente"} · {venta.Vendedor || "Sin vendedor"} / {venta.Agencia || "Sin agencia"}</option>)}
+                </select>
+              </label>
+
+              <label className="block text-sm font-medium text-gray-700">
+                Nueva relación usuario–agencia
+                <select value={nuevaRelacionId} onChange={(event) => setNuevaRelacionId(event.target.value)} disabled={!ventaRelacionId || guardandoRelacion} className="mt-1 w-full rounded border border-gray-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:bg-gray-100">
+                  <option value="">Seleccione el destino</option>
+                  {relacionesUsuarioAgencia.map((relacion) => <option key={relacion.id} value={relacion.id}>{relacion.agencia?.nombre || "Sin agencia"} · {relacion.usuario?.nombre || "Sin usuario"}</option>)}
+                </select>
+              </label>
+
+              {ventaRelacionId && nuevaRelacionId && (
+                <div className="rounded-lg border border-blue-100 bg-blue-50 p-3 text-sm text-blue-900">
+                  Revise el usuario y la agencia seleccionados antes de confirmar el cambio.
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-wrap justify-end gap-2 border-t bg-gray-50 px-5 py-4">
+              <button type="button" onClick={() => setModalRelacionAbierto(false)} disabled={guardandoRelacion} className="rounded border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-100 disabled:opacity-50">Cancelar</button>
+              <button type="button" onClick={cambiarRelacionVenta} disabled={!ventaRelacionId || !nuevaRelacionId || guardandoRelacion} className="inline-flex items-center justify-center gap-2 rounded bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50">
+                {guardandoRelacion ? <RefreshCw size={16} className="animate-spin" /> : <ArrowRightLeft size={16} />}
+                {guardandoRelacion ? "Guardando..." : "Confirmar cambio"}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

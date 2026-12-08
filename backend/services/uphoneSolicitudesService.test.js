@@ -9,6 +9,7 @@ const {
   crearReporteComercial,
   crearCatalogoAgenciasUphone,
   crearCatalogoUsuariosUphone,
+  crearWhereSolicitudes,
   crearResumenVendedores,
   crearResumenTelefonos099999,
   eliminarSolicitud,
@@ -18,6 +19,23 @@ const {
   normalizarCedula,
   parsearExcel,
 } = require("./uphoneSolicitudesService");
+
+describe("filtro por canal comercial", () => {
+  test("Piso agrupa Matriz, Caupicho y Sangolqui", () => {
+    const where = crearWhereSolicitudes({ canal: "Piso" });
+    const canales = where[Op.and][0][Op.or];
+    expect(canales).toHaveLength(3);
+    expect(canales.map((item) => item[Op.or][0].distribuidor[Op.iLike]))
+      .toEqual(["%MATRIZ%", "%CAUPICHO%", "%SANGOLQUI%"]);
+  });
+
+  test("Call Center usa Chillogallo y descarta valores de canal desconocidos", () => {
+    const callCenter = crearWhereSolicitudes({ canal: "Call Center" });
+    expect(callCenter[Op.and][0][Op.or][0][Op.or][0].distribuidor[Op.iLike])
+      .toBe("%CHILLOGALLO%");
+    expect(crearWhereSolicitudes({ canal: "otro" })[Op.and]).toBeUndefined();
+  });
+});
 
 const HEADERS = [
   "DISTRIBUIDOR",
@@ -656,6 +674,7 @@ describe("uphoneSolicitudesService.listar", () => {
       dashboardFechaHasta: "2026-09-11",
       dashboardUsuariosUphone: " MARIA2026 , JUAN2026 ",
       dashboardAgencia: " CREDI-TECK MATRIZ ",
+      dashboardCanal: "Piso",
     });
 
     const [dashboardSql, dashboardOptions] = UphoneSolicitud.sequelize.query.mock.calls[0];
@@ -680,6 +699,7 @@ describe("uphoneSolicitudesService.listar", () => {
       filtrarUsuarios: true,
       usuariosUphone: ["maria2026", "juan2026"],
       agencia: "CREDI-TECK MATRIZ",
+      canal: "Piso",
     });
     expect(vendedoresOptions.replacements).toEqual(dashboardOptions.replacements);
     const [telefonosSql, telefonosOptions] = UphoneSolicitud.sequelize.query.mock.calls[2];
@@ -696,6 +716,7 @@ describe("uphoneSolicitudesService.listar", () => {
       filtrarUsuarios: true,
       usuariosUphone: ["maria2026", "juan2026"],
       agenciaRve: "Nueva Aurora",
+      canal: "Piso",
     });
     expect(response.dashboard).toMatchObject({
       totalSolicitudes: 2,
@@ -706,6 +727,7 @@ describe("uphoneSolicitudesService.listar", () => {
         fechaHasta: "2026-09-11",
         usuariosUphone: ["MARIA2026", "JUAN2026"],
         agencia: "CREDI-TECK MATRIZ",
+        canal: "Piso",
       },
       usuarios: [
         { id: 5, nombre: "María López", usuarioUphone: "MARIA2026" },

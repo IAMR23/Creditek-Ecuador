@@ -526,6 +526,35 @@ const normalizarListaFiltro = (value, maxLength = 100, maxItems = 100) => {
   )].slice(0, maxItems);
 };
 
+const CANALES_COMERCIALES = Object.freeze({
+  Piso: ["MATRIZ", "CAUPICHO", "SANGOLQUI"],
+  "Call Center": ["CHILLOGALLO"],
+});
+
+const normalizarCanalComercial = (value) => {
+  const canal = normalizarEncabezado(value).replace(/[\s_-]+/g, "_");
+  if (canal === "PISO") return "Piso";
+  if (canal === "CALL_CENTER") return "Call Center";
+  return null;
+};
+
+const condicionesAgencia = (clave) => ({
+  [Op.or]: [
+    { distribuidor: { [Op.iLike]: `%${clave}%` } },
+    {
+      [Op.and]: [
+        { [Op.or]: [{ distribuidor: null }, { distribuidor: "" }] },
+        { matriz: { [Op.iLike]: `%${clave}%` } },
+      ],
+    },
+  ],
+});
+
+const condicionCanalComercial = (canal) => {
+  const claves = CANALES_COMERCIALES[canal] || [];
+  return claves.length ? { [Op.or]: claves.map(condicionesAgencia) } : null;
+};
+
 const crearWhereSolicitudes = (query = {}) => {
   const where = {
     id: { [Op.in]: literal(`(${SOLICITUDES_VIGENTES_CTE} SELECT id FROM solicitudes_vigentes)`) },
@@ -538,6 +567,7 @@ const crearWhereSolicitudes = (query = {}) => {
     100,
   );
   const agencia = normalizarTexto(query.agencia, 180);
+  const canal = normalizarCanalComercial(query.canal);
   const desde = parseDateBoundary(query.fechaDesde);
   const hasta = parseDateBoundary(query.fechaHasta, true);
 
@@ -581,6 +611,8 @@ const crearWhereSolicitudes = (query = {}) => {
       ],
     });
   }
+  const condicionCanal = condicionCanalComercial(canal);
+  if (condicionCanal) condicionesAnd.push(condicionCanal);
   if (desde || hasta) {
     where.fechaSolicitud = {
       ...(desde ? { [Op.gte]: desde } : {}),
@@ -775,7 +807,27 @@ const crearDashboard = (rows = [], totalSolicitudes = 0, ventasRvePorAgencia = [
   };
 };
 
-const crearReemplazosDashboard = ({ desde, hasta, usuariosUphone, agencia }) => ({
+const FILTRO_CANAL_SQL = `
+  AND (
+    :canal IS NULL
+    OR (
+      :canal = 'Piso'
+      AND TRANSLATE(
+        UPPER(COALESCE(NULLIF(BTRIM(distribuidor), ''), BTRIM(matriz), '')),
+        'ÁÉÍÓÚÜÑ', 'AEIOUUN'
+      ) SIMILAR TO '%(MATRIZ|CAUPICHO|SANGOLQUI)%'
+    )
+    OR (
+      :canal = 'Call Center'
+      AND TRANSLATE(
+        UPPER(COALESCE(NULLIF(BTRIM(distribuidor), ''), BTRIM(matriz), '')),
+        'ÁÉÍÓÚÜÑ', 'AEIOUUN'
+      ) LIKE '%CHILLOGALLO%'
+    )
+  )
+`;
+
+const crearReemplazosDashboard = ({ desde, hasta, usuariosUphone, agencia, canal }) => ({
   desde,
   hasta,
   filtrarUsuarios: usuariosUphone.length > 0,
@@ -783,9 +835,10 @@ const crearReemplazosDashboard = ({ desde, hasta, usuariosUphone, agencia }) => 
     ? usuariosUphone.map((usuario) => usuario.toLowerCase())
     : [null],
   agencia: agencia || null,
+  canal: normalizarCanalComercial(canal),
 });
 
-const obtenerResumenDashboard = async ({ desde, hasta, usuariosUphone, agencia }) =>
+const obtenerResumenDashboard = async ({ desde, hasta, usuariosUphone, agencia, canal }) =>
   UphoneSolicitud.sequelize.query(
     `
       ${SOLICITUDES_VIGENTES_CTE}, solicitudes_periodo AS (
@@ -808,6 +861,7 @@ const obtenerResumenDashboard = async ({ desde, hasta, usuariosUphone, agencia }
               COALESCE(NULLIF(BTRIM(distribuidor), ''), BTRIM(matriz))
             ) = LOWER(:agencia)
           )
+          ${FILTRO_CANAL_SQL}
       )
       SELECT
         distribuidor,
@@ -825,6 +879,7 @@ const obtenerResumenDashboard = async ({ desde, hasta, usuariosUphone, agencia }
         hasta,
         usuariosUphone,
         agencia,
+        canal,
       }),
       type: QueryTypes.SELECT,
     },
@@ -843,6 +898,7 @@ const obtenerVentasRvePorAgencia = async ({
   fechaHasta,
   usuariosUphone,
   agencia,
+  canal,
 }) => UphoneSolicitud.sequelize.query(
   `
     SELECT
@@ -863,6 +919,19 @@ const obtenerVentasRvePorAgencia = async ({
         :agenciaRve IS NULL
         OR LOWER(BTRIM(a.nombre)) = LOWER(:agenciaRve)
       )
+      AND (
+        :canal IS NULL
+        OR (
+          :canal = 'Piso'
+          AND TRANSLATE(UPPER(BTRIM(a.nombre)), 'ÁÉÍÓÚÜÑ', 'AEIOUUN')
+            SIMILAR TO '%(NUEVA AURORA|CAUPICHO|SANGOLQUI)%'
+        )
+        OR (
+          :canal = 'Call Center'
+          AND TRANSLATE(UPPER(BTRIM(a.nombre)), 'ÁÉÍÓÚÜÑ', 'AEIOUUN')
+            LIKE '%MARTHA BUCARAM%'
+        )
+      )
     GROUP BY a.id, a.nombre
   `,
   {
@@ -874,12 +943,13 @@ const obtenerVentasRvePorAgencia = async ({
         ? usuariosUphone.map((usuario) => usuario.toLowerCase())
         : [null],
       agenciaRve: obtenerAgenciaRveParaFiltro(agencia),
+      canal: normalizarCanalComercial(canal),
     },
     type: QueryTypes.SELECT,
   },
 );
 
-const obtenerClientesPorVendedor = async ({ desde, hasta, usuariosUphone, agencia }) =>
+const obtenerClientesPorVendedor = async ({ desde, hasta, usuariosUphone, agencia, canal }) =>
   UphoneSolicitud.sequelize.query(
     `
       ${SOLICITUDES_VIGENTES_CTE}, solicitudes_periodo AS (
@@ -922,6 +992,7 @@ const obtenerClientesPorVendedor = async ({ desde, hasta, usuariosUphone, agenci
               COALESCE(NULLIF(BTRIM(distribuidor), ''), BTRIM(matriz))
             ) = LOWER(:agencia)
           )
+          ${FILTRO_CANAL_SQL}
       ), clientes_priorizados AS (
         SELECT
           *,
@@ -969,6 +1040,7 @@ const obtenerClientesPorVendedor = async ({ desde, hasta, usuariosUphone, agenci
         hasta,
         usuariosUphone,
         agencia,
+        canal,
       }),
       type: QueryTypes.SELECT,
     },
@@ -1033,6 +1105,7 @@ const obtenerResumenTelefonos099999 = async ({
   hasta,
   usuariosUphone,
   agencia,
+  canal,
 }) => UphoneSolicitud.sequelize.query(
   `
     ${SOLICITUDES_VIGENTES_CTE}, solicitudes_periodo AS (
@@ -1062,6 +1135,7 @@ const obtenerResumenTelefonos099999 = async ({
             COALESCE(NULLIF(BTRIM(distribuidor), ''), BTRIM(matriz))
           ) = LOWER(:agencia)
         )
+        ${FILTRO_CANAL_SQL}
     ), solicitudes_normalizadas AS (
       SELECT
         solicitudes_periodo.*,
@@ -1120,6 +1194,7 @@ const obtenerResumenTelefonos099999 = async ({
       hasta,
       usuariosUphone,
       agencia,
+      canal,
     }),
     type: QueryTypes.SELECT,
   },
@@ -1185,6 +1260,7 @@ const listar = async (query = {}) => {
     100,
   );
   const dashboardAgencia = normalizarTexto(query.dashboardAgencia, 180);
+  const dashboardCanal = normalizarCanalComercial(query.dashboardCanal);
 
   if (dashboardDesde > dashboardHasta) {
     throw crearError(
@@ -1220,24 +1296,28 @@ const listar = async (query = {}) => {
       hasta: dashboardHasta,
       usuariosUphone: dashboardUsuariosUphone,
       agencia: dashboardAgencia,
+      canal: dashboardCanal,
     }),
     obtenerClientesPorVendedor({
       desde: dashboardDesde,
       hasta: dashboardHasta,
       usuariosUphone: dashboardUsuariosUphone,
       agencia: dashboardAgencia,
+      canal: dashboardCanal,
     }),
     obtenerResumenTelefonos099999({
       desde: dashboardDesde,
       hasta: dashboardHasta,
       usuariosUphone: dashboardUsuariosUphone,
       agencia: dashboardAgencia,
+      canal: dashboardCanal,
     }),
     obtenerVentasRvePorAgencia({
       fechaDesde: dashboardFechaDesde,
       fechaHasta: dashboardFechaHasta,
       usuariosUphone: dashboardUsuariosUphone,
       agencia: dashboardAgencia,
+      canal: dashboardCanal,
     }),
     obtenerUsuariosUphone(),
     obtenerAgenciasUphone(),
@@ -1269,6 +1349,7 @@ const listar = async (query = {}) => {
         fechaHasta: dashboardFechaHasta,
         usuariosUphone: dashboardUsuariosUphone,
         agencia: dashboardAgencia,
+        canal: dashboardCanal,
       },
     },
     paginacion: {

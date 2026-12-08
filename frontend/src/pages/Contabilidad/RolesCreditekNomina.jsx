@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Calculator,
-  CalendarDays,
   ArrowDown,
   ArrowUp,
   FileSpreadsheet,
@@ -20,7 +19,6 @@ import { saveAs } from "file-saver";
 import { crearLibroNomina, ENCABEZADOS_NOMINA, ENCABEZADOS_NOVEDAD } from "../../utils/rolesCreditekNominaExcel";
 import { api } from "../../api/client";
 import { useAuthUser } from "../../utils/useAuthUser";
-import NominaNovedadModal from './NominaNovedadModal';
 import {
   calcularBaseIessNomina,
   calcularDiasTrabajadosNomina,
@@ -213,8 +211,7 @@ export default function RolesCreditekNomina() {
   const [cambiosComisiones, setCambiosComisiones] = useState({});
   const [cambiosSanciones, setCambiosSanciones] = useState({});
   const [cambiosDiasTrabajados, setCambiosDiasTrabajados] = useState({});
-  const [personaNovedad, setPersonaNovedad] = useState(null);
-  const [novedadesDisponibles, setNovedadesDisponibles] = useState(true);
+  const [cambiosNovedadTexto, setCambiosNovedadTexto] = useState({});
   const [tabActiva, setTabActiva] = useState("NOMINA");
   const [menuAbierto, setMenuAbierto] = useState(null);
   const [moviendoId, setMoviendoId] = useState(null);
@@ -229,7 +226,8 @@ export default function RolesCreditekNomina() {
     || Object.keys(cambiosFaltas).length > 0
     || Object.keys(cambiosComisiones).length > 0
     || Object.keys(cambiosSanciones).length > 0
-    || Object.keys(cambiosDiasTrabajados).length > 0;
+    || Object.keys(cambiosDiasTrabajados).length > 0
+    || Object.keys(cambiosNovedadTexto).length > 0;
 
   useEffect(() => {
     if (!claveOrden) return;
@@ -275,7 +273,6 @@ export default function RolesCreditekNomina() {
         { params: { anio, mes } },
       );
       setRows(Array.isArray(data.registros) ? data.registros : []);
-      setNovedadesDisponibles(data.novedadesDisponibles !== false);
       if (!conservarCambios) {
         setCambios({});
         setCambiosExtras({});
@@ -283,6 +280,7 @@ export default function RolesCreditekNomina() {
         setCambiosComisiones({});
         setCambiosSanciones({});
         setCambiosDiasTrabajados({});
+        setCambiosNovedadTexto({});
       }
     } catch (error) {
       setRows([]);
@@ -312,6 +310,7 @@ export default function RolesCreditekNomina() {
             ...(Object.hasOwn(cambiosComisiones, row.usuarioId) ? { comisionVentaManual: cambiosComisiones[row.usuarioId] } : {}),
             ...(Object.hasOwn(cambiosSanciones, row.usuarioId) ? { sancionMetaManual: cambiosSanciones[row.usuarioId] } : {}),
             ...(Object.hasOwn(cambiosDiasTrabajados, row.usuarioId) ? { diasTrabajadosManual: cambiosDiasTrabajados[row.usuarioId] } : {}),
+            ...(Object.hasOwn(cambiosNovedadTexto, row.usuarioId) ? { novedadTexto: cambiosNovedadTexto[row.usuarioId] } : {}),
           }, anio, mes,
         ))
         .sort((left, right) => {
@@ -322,7 +321,7 @@ export default function RolesCreditekNomina() {
             "es",
           );
         }),
-    [anio, mes, rows, cambios, cambiosExtras, cambiosFaltas, cambiosComisiones, cambiosSanciones, cambiosDiasTrabajados],
+    [anio, mes, rows, cambios, cambiosExtras, cambiosFaltas, cambiosComisiones, cambiosSanciones, cambiosDiasTrabajados, cambiosNovedadTexto],
   );
 
   const rowsOrdenadas = useMemo(
@@ -451,10 +450,6 @@ export default function RolesCreditekNomina() {
       sancionMeta: sumar(rowsFiltradas, "sancionMeta"),
       totalEgresos: sumar(rowsFiltradas, "totalEgresos"),
       valorRecibir: sumar(rowsFiltradas, "valorRecibir"),
-      diasMaternidad25: sumar(rowsFiltradas, 'diasMaternidad25'),
-      diasSueldoCompleto: redondear(rowsFiltradas.reduce((total, row) => total + (row.diasSueldoCompleto ?? row.diasTrabajados), 0)),
-      sueldoMaternidadEmpresa: sumar(rowsFiltradas, 'sueldoMaternidadEmpresa'),
-      subsidioIessInformativo: sumar(rowsFiltradas, 'subsidioIessInformativo'),
     }),
     [rowsFiltradas],
   );
@@ -471,6 +466,7 @@ export default function RolesCreditekNomina() {
         sancionMetaManual: row.sancionMetaManual,
         diasTrabajadosManual: row.diasTrabajadosManual,
         diasFalta: row.diasFalta,
+        novedadTexto: row.novedadTexto || "",
       }));
       await api.put("/api/contabilidad/roles-creditek-resumen/nomina", { anio, mes, registros });
       const valores = new Map(registros.map((row) => [row.usuarioId, row]));
@@ -483,6 +479,7 @@ export default function RolesCreditekNomina() {
       setCambiosComisiones({});
       setCambiosSanciones({});
       setCambiosDiasTrabajados({});
+      setCambiosNovedadTexto({});
       Swal.fire("Guardado", "Los ajustes editables de la nómina fueron guardados.", "success");
     } catch (error) {
       Swal.fire("Error", error.response?.data?.message || "No se pudo guardar la nómina. Los cambios siguen disponibles.", "error");
@@ -666,9 +663,8 @@ export default function RolesCreditekNomina() {
             </span>
           </div>
 
-          {!novedadesDisponibles && <p className="border-b border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">Novedades de nómina pendientes de habilitar: aplicar la migración de maternidad y lactancia.</p>}
           <div className="max-h-[calc(100vh-250px)] min-h-[480px] overflow-auto">
-            <table className="w-full min-w-[1840px] border-collapse text-xs">
+            <table className="w-full min-w-[1480px] border-collapse text-xs">
               <thead className="sticky top-0 z-20 text-slate-950">
                 <tr>
                   <th
@@ -726,7 +722,7 @@ export default function RolesCreditekNomina() {
                 {loading ? (
                   <tr>
                     <td
-                      colSpan={25}
+                      colSpan={20}
                       className="border border-slate-300 px-4 py-16 text-center text-sm font-semibold text-slate-500"
                     >
                       Calculando nomina...
@@ -735,7 +731,7 @@ export default function RolesCreditekNomina() {
                 ) : rowsFiltradas.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={25}
+                      colSpan={20}
                       className="border border-slate-300 px-4 py-16 text-center text-sm text-slate-500"
                     >
                       No hay colaboradores para mostrar.
@@ -824,14 +820,7 @@ export default function RolesCreditekNomina() {
                               </div>
                             )}
                           </div>
-                          <span className="flex-1">{row.nombre}
-                            <button type="button" disabled={saving || !novedadesDisponibles}
-                              onClick={() => setPersonaNovedad(row)}
-                              title="Crear o editar una novedad de nómina"
-                              className="mt-1 flex items-center gap-1 rounded border border-sky-200 bg-sky-50 px-2 py-1 text-xs font-medium normal-case text-sky-800 disabled:opacity-50">
-                              <CalendarDays size={13} /> {row.novedadesNomina?.length ? 'Editar novedad' : 'Novedad de nómina'}
-                            </button>
-                          </span>
+                          <span className="flex-1">{row.nombre}</span>
                           {prioritariosVisibles.includes(String(row.usuarioId)) && (
                             <span className="flex shrink-0 items-center gap-1">
                               <button
@@ -1052,20 +1041,21 @@ export default function RolesCreditekNomina() {
                       <td className="border border-slate-950 bg-sky-50 px-2 py-1.5 text-right font-extrabold text-sky-900 tabular-nums">
                         {formatoNumero(row.valorRecibir)}
                       </td>
-                      <td className="border border-slate-950 px-2 py-1.5 text-right tabular-nums">{row.diasMaternidad25 || 0}</td>
-                      <td className="border border-slate-950 px-2 py-1.5 text-right tabular-nums">{row.diasSueldoCompleto ?? row.diasTrabajados}</td>
-                      <td className="border border-slate-950 px-2 py-1.5 text-right tabular-nums">{formatoNumero(row.sueldoMaternidadEmpresa)}</td>
-                      <td title="Informativo: no se suma al total de ingresos ni al valor a recibir de Creditek" className="border border-slate-950 bg-indigo-50 px-2 py-1.5 text-right font-bold text-indigo-800 tabular-nums">{formatoNumero(row.subsidioIessInformativo)}</td>
-                      <td className="min-w-48 border border-slate-950 px-2 py-1.5">
-                        {row.tipoNovedad && <span className="rounded bg-sky-100 px-2 py-1 font-semibold text-sky-900">{row.tipoNovedad === 'LACTANCIA' ? 'Lactancia' : row.tipoNovedad}</span>}
-                        {row.tipoNovedad && row.novedadesNomina?.map((novedad) => <div key={novedad.id} className="mt-1 text-[11px] text-slate-600">
-                          {novedad.tipo}: {formatoFecha(novedad.fechaInicio)} – {formatoFecha(novedad.fechaFin)}{novedad.fechaRetorno ? ` · Retorno: ${formatoFecha(novedad.fechaRetorno)}` : ''}
-                          <button type="button" disabled={saving || !novedadesDisponibles}
-                            onClick={() => setPersonaNovedad({ ...row, novedadIdEditar: novedad.id })}
-                            className="ml-2 rounded border border-sky-200 bg-sky-50 px-2 py-1 font-semibold text-sky-800 disabled:opacity-50">Editar</button>
-                        </div>)}
+                      <td className="min-w-64 border border-slate-950 px-2 py-1.5">
+                        <input
+                          type="text"
+                          maxLength={2000}
+                          value={cambiosNovedadTexto[row.usuarioId] ?? row.novedadTexto ?? ""}
+                          disabled={saving}
+                          onChange={(event) => setCambiosNovedadTexto((actuales) => ({
+                            ...actuales,
+                            [row.usuarioId]: event.target.value,
+                          }))}
+                          aria-label={`Novedad de ${row.nombre}`}
+                          placeholder="Escribir novedad"
+                          className="w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-800 outline-none focus:border-sky-600 focus:ring-1 focus:ring-sky-200 disabled:opacity-50"
+                        />
                       </td>
-                      <td className="min-w-48 whitespace-pre-wrap border border-slate-950 px-2 py-1.5">{row.observacionNovedad || ''}</td>
                     </tr>
                   ))
                 )}
@@ -1118,11 +1108,6 @@ export default function RolesCreditekNomina() {
                     <td className="border border-slate-950 px-2 py-2 text-right font-extrabold tabular-nums">
                       {formatoNumero(totales.valorRecibir)}
                     </td>
-                    <td className="border border-slate-950 px-2 py-2 text-right font-bold">{totales.diasMaternidad25}</td>
-                    <td className="border border-slate-950 px-2 py-2 text-right font-bold">{totales.diasSueldoCompleto}</td>
-                    <td className="border border-slate-950 px-2 py-2 text-right font-bold">{formatoNumero(totales.sueldoMaternidadEmpresa)}</td>
-                    <td title="Total informativo; no incluido en el pago de Creditek" className="border border-slate-950 bg-indigo-700 px-2 py-2 text-right font-bold">{formatoNumero(totales.subsidioIessInformativo)}</td>
-                    <td className="border border-slate-950" />
                     <td className="border border-slate-950" />
                   </tr>
                 </tfoot>
@@ -1131,20 +1116,6 @@ export default function RolesCreditekNomina() {
           </div>
         </section>
       </div>
-      {personaNovedad && <NominaNovedadModal persona={personaNovedad} anio={anio} mes={mes}
-        novedadIdInicial={personaNovedad.novedadIdEditar}
-        ajustesPendientes={{
-          ...(Object.hasOwn(cambios, personaNovedad.usuarioId) ? { fondosReservaManual: cambios[personaNovedad.usuarioId] } : {}),
-          ...(Object.hasOwn(cambiosExtras, personaNovedad.usuarioId) ? { sueldosExtrasManual: cambiosExtras[personaNovedad.usuarioId] } : {}),
-          ...(Object.hasOwn(cambiosFaltas, personaNovedad.usuarioId) ? { diasFalta: cambiosFaltas[personaNovedad.usuarioId] } : {}),
-          ...(Object.hasOwn(cambiosComisiones, personaNovedad.usuarioId) && cambiosComisiones[personaNovedad.usuarioId] != null
-            ? { comisionVentaManual: cambiosComisiones[personaNovedad.usuarioId] } : {}),
-          ...(Object.hasOwn(cambiosSanciones, personaNovedad.usuarioId) && cambiosSanciones[personaNovedad.usuarioId] != null
-            ? { sancionMetaManual: cambiosSanciones[personaNovedad.usuarioId] } : {}),
-          ...(Object.hasOwn(cambiosDiasTrabajados, personaNovedad.usuarioId)
-            ? { diasTrabajadosManual: cambiosDiasTrabajados[personaNovedad.usuarioId] } : {}),
-        }}
-        onClose={() => setPersonaNovedad(null)} onSaved={() => { setPersonaNovedad(null); cargar({ conservarCambios: true }); }} />}
     </main>
   );
 }
