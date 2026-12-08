@@ -47,7 +47,9 @@ function BloqueVendedores({ equipo, posicion }) {
         height: `${posicion.height}%`,
         boxSizing: "border-box",
         padding: `${posicion.paddingTop || 7}px 8px 7px`,
-        backgroundColor: "#000000",
+        // La plantilla ya define su propio fondo. Mantener esta capa
+        // transparente evita que cubra partes de una imagen nueva.
+        backgroundColor: "transparent",
         color: posicion.color,
         fontFamily: COPA_FONT_FAMILY,
         fontStretch: "condensed",
@@ -98,7 +100,7 @@ function BloqueVendedores({ equipo, posicion }) {
               </span>
               <span
                 data-copa-resultado-vendedor
-                className="relative shrink-0 whitespace-nowrap bg-black tabular-nums"
+                className="relative shrink-0 whitespace-nowrap tabular-nums"
                 style={{
                   fontFamily: COPA_FONT_FAMILY,
                   fontSize: `${tamanoNumero}px`,
@@ -160,7 +162,7 @@ export default function CopaCreditekMarcador({ copa, posterRef, onImageReady }) 
           <img
             src="/CopaCreditek2026.webp"
             alt="Copa Creditek 2026"
-            className="block h-auto w-full"
+            className="block h-auto w-full object-contain object-top"
             onLoad={() => onImageReady(true)}
             onError={() => onImageReady(false)}
           />
