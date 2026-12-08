@@ -469,17 +469,43 @@ describe("egresosCreditekService", () => {
     );
   });
 
-  test("elimina definitivamente un registro manual de la seccion solicitada", async () => {
+  test("reactiva un registro para que vuelva a contar en nomina", async () => {
+    const registro = {
+      id: 35,
+      update: jest.fn().mockResolvedValue(undefined),
+    };
+    EgresoCreditekEntrada.findOne.mockResolvedValue(registro);
+    EgresoCreditekEntrada.findByPk.mockResolvedValue({
+      id: 35,
+      valor: "12.00",
+      activo: true,
+      ultimaAccion: "REACTIVADO",
+      actualizadoPorId: 9,
+    });
+
+    const resultado = await cambiarEstadoRegistro("prestamos", 35, true, 9);
+
+    expect(registro.update).toHaveBeenCalledWith({
+      activo: true,
+      actualizadoPorId: 9,
+      ultimaAccion: "REACTIVADO",
+    });
+    expect(resultado).toEqual(
+      expect.objectContaining({ activo: true, ultimaAccion: "REACTIVADO" }),
+    );
+  });
+
+  test.each(["anticipos", "prestamos"])("elimina definitivamente un registro manual de %s", async (seccion) => {
     const registro = {
       id: 36,
       destroy: jest.fn().mockResolvedValue(undefined),
     };
     EgresoCreditekEntrada.findOne.mockResolvedValue(registro);
 
-    const resultado = await eliminarRegistro("anticipos", 36);
+    const resultado = await eliminarRegistro(seccion, 36);
 
     expect(EgresoCreditekEntrada.findOne).toHaveBeenCalledWith({
-      where: { id: 36, seccion: "ANTICIPOS" },
+      where: { id: 36, seccion: seccion.toUpperCase() },
     });
     expect(registro.destroy).toHaveBeenCalledTimes(1);
     expect(resultado).toEqual({ id: 36 });

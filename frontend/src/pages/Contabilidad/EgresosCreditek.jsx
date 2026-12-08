@@ -9,6 +9,8 @@ import {
   ListChecks,
   Pencil,
   Plus,
+  Power,
+  PowerOff,
   RefreshCw,
   Save,
   Search,
@@ -229,6 +231,7 @@ export default function EgresosCreditek() {
     rangoInicial.fechaInicio,
   );
   const [fechaFinFiltro, setFechaFinFiltro] = useState(rangoInicial.fechaFin);
+  const [usuarioFiltro, setUsuarioFiltro] = useState("");
   const [registroEditando, setRegistroEditando] = useState(null);
   const [usuarioEdicionBusqueda, setUsuarioEdicionBusqueda] = useState("");
   const [usuarioEdicionSelectorOpen, setUsuarioEdicionSelectorOpen] = useState(false);
@@ -290,16 +293,21 @@ export default function EgresosCreditek() {
   const SeccionIcon = seccion.icon;
   const seccionRequiereFecha = requiereFechaRegistro(seccionActiva);
   const historialGridClass = esPrestamo
-    ? "xl:grid-cols-[minmax(150px,1.05fr)_120px_100px_210px_90px_minmax(150px,1fr)_minmax(150px,1fr)_88px]"
-    : "xl:grid-cols-[minmax(170px,1.05fr)_130px_110px_120px_100px_minmax(170px,1fr)_minmax(170px,1fr)_88px]";
+    ? "xl:grid-cols-[minmax(150px,1.05fr)_120px_100px_210px_90px_minmax(150px,1fr)_minmax(150px,1fr)_116px]"
+    : "xl:grid-cols-[minmax(170px,1.05fr)_130px_110px_120px_100px_minmax(170px,1fr)_minmax(170px,1fr)_116px]";
   const editandoControlFinanciero =
     registroEditando && esRegistroControlFinanciero(registroEditando);
 
   const registrosFiltrados = useMemo(() => {
     const query = normalizarTexto(busqueda.trim());
-    if (!query) return registrosPeriodo;
+    const registrosPorUsuario = usuarioFiltro
+      ? registrosPeriodo.filter(
+          (registro) => String(registro.usuarioId || "") === usuarioFiltro,
+        )
+      : registrosPeriodo;
+    if (!query) return registrosPorUsuario;
 
-    return registrosPeriodo.filter((registro) =>
+    return registrosPorUsuario.filter((registro) =>
       [
         registro.usuario?.nombre,
         registro.observacion,
@@ -318,7 +326,22 @@ export default function EgresosCreditek() {
         registro.activo === false ? "inactivo" : "activo",
       ].some((value) => normalizarTexto(value).includes(query)),
     );
-  }, [busqueda, registrosPeriodo]);
+  }, [busqueda, registrosPeriodo, usuarioFiltro]);
+
+  const usuariosHistorial = useMemo(() => {
+    const unicos = new Map();
+    registros.forEach((registro) => {
+      const id = Number(registro.usuarioId);
+      if (!Number.isInteger(id) || id < 1) return;
+      unicos.set(id, {
+        id,
+        nombre: registro.usuario?.nombre || `Usuario #${id}`,
+      });
+    });
+    return [...unicos.values()].sort((a, b) =>
+      a.nombre.localeCompare(b.nombre, "es", { sensitivity: "base" }),
+    );
+  }, [registros]);
 
   const cargar = useCallback(
     async (seccionId, { silent = false } = {}) => {
@@ -378,6 +401,7 @@ export default function EgresosCreditek() {
     setObservacion("");
     setFechaRegistro(fechaEcuadorIso(new Date()));
     setBusqueda("");
+    setUsuarioFiltro("");
     await cargar(seccionId);
   };
 
@@ -589,6 +613,54 @@ export default function EgresosCreditek() {
       Swal.fire(
         "Error",
         error.response?.data?.message || "No se pudo eliminar el registro.",
+        "error",
+      );
+    } finally {
+      setActualizandoId(null);
+    }
+  };
+
+  const cambiarEstadoRegistro = async (registro) => {
+    if (actualizandoId !== null || esRegistroControlFinanciero(registro)) return;
+    const activar = registro.activo === false;
+    const confirmacion = await Swal.fire({
+      title: activar ? "Reactivar registro" : "Desactivar registro",
+      html: activar
+        ? `El registro de <strong>${registro.usuario?.nombre || `Usuario #${registro.usuarioId}`}</strong> volverá a incluirse en los cálculos de nómina que correspondan.`
+        : `El registro de <strong>${registro.usuario?.nombre || `Usuario #${registro.usuarioId}`}</strong> dejará de contar en los cálculos de nómina. Podrás reactivarlo después.`,
+      icon: "question",
+      showCancelButton: true,
+      confirmButtonText: activar ? "Sí, reactivar" : "Sí, desactivar",
+      cancelButtonText: "Cancelar",
+      confirmButtonColor: activar ? "#047857" : "#475569",
+      focusCancel: true,
+    });
+    if (!confirmacion.isConfirmed) return;
+
+    try {
+      setActualizandoId(registro.id);
+      const { data } = await api.patch(
+        `/api/contabilidad/egresos-creditek/${seccionActiva}/${registro.id}/estado`,
+        { activo: activar },
+      );
+      setRegistros((actuales) =>
+        actuales.map((item) =>
+          item.id === data.registro.id ? data.registro : item,
+        ),
+      );
+      Swal.fire({
+        icon: "success",
+        title: activar ? "Registro reactivado" : "Registro desactivado",
+        text: activar
+          ? "El registro vuelve a contar en nómina."
+          : "El registro ya no contará en nómina mientras permanezca inactivo.",
+        timer: 1700,
+        showConfirmButton: false,
+      });
+    } catch (error) {
+      Swal.fire(
+        "Error",
+        error.response?.data?.message || "No se pudo cambiar el estado del registro.",
         "error",
       );
     } finally {
@@ -922,7 +994,7 @@ export default function EgresosCreditek() {
                   Historial de {seccion.label.toLowerCase()}
                 </h2>
                 <p className="text-xs text-slate-500">
-                  {busqueda
+                  {busqueda || usuarioFiltro
                     ? `${registrosFiltrados.length} de ${registrosPeriodo.length} registros`
                     : periodo === "todos"
                       ? `${registros.length} registros`
@@ -959,7 +1031,7 @@ export default function EgresosCreditek() {
           </div>
 
           <div className="flex flex-col gap-3 border-b border-slate-200 bg-slate-50 px-4 py-3 sm:px-5 lg:flex-row lg:items-center lg:justify-between">
-            <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
+            <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
               <span className="flex items-center gap-2 text-xs font-semibold text-slate-600">
                 <CalendarDays size={15} className="text-slate-400" />
                 Período
@@ -986,6 +1058,26 @@ export default function EgresosCreditek() {
                   </button>
                 ))}
               </div>
+              <label className="flex items-center gap-2 text-xs font-semibold text-slate-600">
+                <UserRound size={15} className="text-slate-400" />
+                Usuario
+                <select
+                  value={usuarioFiltro}
+                  onChange={(event) => setUsuarioFiltro(event.target.value)}
+                  className={`h-9 min-w-0 max-w-64 rounded-md border bg-white px-3 text-sm outline-none transition focus:border-slate-500 focus:ring-2 focus:ring-slate-200 ${
+                    usuarioFiltro
+                      ? "border-slate-500 font-semibold text-slate-950"
+                      : "border-slate-300 text-slate-600"
+                  }`}
+                >
+                  <option value="">Todos los usuarios</option>
+                  {usuariosHistorial.map((usuario) => (
+                    <option key={usuario.id} value={usuario.id}>
+                      {usuario.nombre}
+                    </option>
+                  ))}
+                </select>
+              </label>
             </div>
 
             <div className="grid w-full gap-2 sm:grid-cols-2 lg:w-auto">
@@ -1090,10 +1182,13 @@ export default function EgresosCreditek() {
               <p className="mt-3 text-sm font-semibold text-slate-700">Sin coincidencias</p>
               <button
                 type="button"
-                onClick={() => setBusqueda("")}
+                onClick={() => {
+                  setBusqueda("");
+                  setUsuarioFiltro("");
+                }}
                 className="mt-3 text-sm font-semibold text-slate-700 underline decoration-slate-300 underline-offset-4 hover:text-slate-950"
               >
-                Limpiar búsqueda
+                Limpiar filtros
               </button>
             </div>
           ) : (
@@ -1114,7 +1209,7 @@ export default function EgresosCreditek() {
                     key={registro.id}
                     className={`grid min-w-0 gap-x-4 gap-y-3 px-4 py-3.5 text-sm transition-colors sm:grid-cols-2 sm:px-5 xl:items-center ${historialGridClass} ${
                       registro.activo === false
-                        ? "bg-slate-50/80"
+                        ? "border-l-4 border-l-rose-500 bg-rose-50/70"
                         : "hover:bg-slate-50"
                     }`}
                   >
@@ -1170,7 +1265,7 @@ export default function EgresosCreditek() {
                       <p
                         className={`font-bold tabular-nums ${
                           registro.activo === false
-                            ? "text-slate-400 line-through"
+                            ? "text-rose-700 line-through"
                             : "text-slate-950"
                         }`}
                       >
@@ -1195,7 +1290,7 @@ export default function EgresosCreditek() {
                               ? "border-emerald-200 bg-emerald-50 text-emerald-700"
                               : "border-amber-200 bg-amber-50 text-amber-700"
                             : registro.activo === false
-                              ? "border-slate-300 bg-slate-100 text-slate-600"
+                              ? "border-rose-300 bg-rose-100 text-rose-700"
                               : "border-emerald-200 bg-emerald-50 text-emerald-700"
                         }`}
                       >
@@ -1257,6 +1352,28 @@ export default function EgresosCreditek() {
                         >
                           <Pencil size={15} />
                         </button>
+                        {!esRegistroControlFinanciero(registro) && (
+                          <button
+                            type="button"
+                            onClick={() => cambiarEstadoRegistro(registro)}
+                            disabled={actualizandoId !== null}
+                            className={`inline-flex size-8 items-center justify-center rounded-md border bg-white transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                              registro.activo === false
+                                ? "border-emerald-200 text-emerald-700 hover:bg-emerald-50"
+                                : "border-slate-300 text-slate-600 hover:bg-slate-100 hover:text-slate-950"
+                            }`}
+                            title={registro.activo === false ? "Reactivar registro" : "Desactivar registro"}
+                            aria-label={registro.activo === false ? "Reactivar registro" : "Desactivar registro"}
+                          >
+                            {actualizandoId === registro.id ? (
+                              <RefreshCw size={15} className="animate-spin" />
+                            ) : registro.activo === false ? (
+                              <Power size={15} />
+                            ) : (
+                              <PowerOff size={15} />
+                            )}
+                          </button>
+                        )}
                         {!esRegistroControlFinanciero(registro) && (
                           <button
                             type="button"
