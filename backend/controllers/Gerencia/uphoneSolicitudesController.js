@@ -1,4 +1,8 @@
 const service = require("../../services/uphoneSolicitudesService");
+const {
+  guardarConfiguracion,
+  listarConfiguracion,
+} = require("../../services/uphoneConfiguracionUsuariosService");
 const uphoneLogger = require("../../utils/uphoneLogger");
 
 const responderError = (res, error) =>
@@ -116,4 +120,40 @@ const eliminar = async (req, res) => {
   }
 };
 
-module.exports = { eliminar, exportar, importarApiKey, importarManual, listar };
+const listarConfiguracionUsuarios = async (_req, res) => {
+  try {
+    const resultado = await listarConfiguracion();
+    return res.json({ ok: true, ...resultado });
+  } catch (error) {
+    return responderError(res, error);
+  }
+};
+
+const guardarConfiguracionUsuario = async (req, res) => {
+  try {
+    const normalizacion = await guardarConfiguracion({
+      usuarioUphone: req.params.usuarioUphone,
+      usuarioId: req.body?.usuarioId,
+      agenciaUphone: req.body?.agenciaUphone,
+    });
+    return res.json({
+      ok: true,
+      message: normalizacion.usuarioRve
+        ? `La clave ${normalizacion.usuarioUphone} fue relacionada correctamente.`
+        : `La clave ${normalizacion.usuarioUphone} quedó sin usuario relacionado.`,
+      normalizacion,
+    });
+  } catch (error) {
+    return responderError(res, error);
+  }
+};
+
+module.exports = {
+  eliminar,
+  exportar,
+  guardarConfiguracionUsuario,
+  importarApiKey,
+  importarManual,
+  listar,
+  listarConfiguracionUsuarios,
+};

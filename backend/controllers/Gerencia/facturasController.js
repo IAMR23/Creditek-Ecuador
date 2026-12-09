@@ -62,6 +62,9 @@ const cargarFoto = async (req, res) => {
       userId: req.user.id,
       tipo: req.body?.tipo,
       categoria: req.body?.categoria,
+      total: req.body?.total,
+      fechaFactura: req.body?.fechaFactura,
+      formaPago: req.body?.formaPago,
     });
     return res.json({
       ok: true,
@@ -117,6 +120,22 @@ const actualizar = async (req, res) => {
   }
 };
 
+const actualizarDesdeJson = async (req, res) => {
+  try {
+    const factura = await facturasService.actualizarFacturaDesdeJson({
+      id: req.params.id,
+      file: req.file,
+    });
+    return res.json({
+      ok: true,
+      message: "Factura actualizada desde el JSON correctamente.",
+      factura,
+    });
+  } catch (error) {
+    return responderError(res, error);
+  }
+};
+
 const eliminar = async (req, res) => {
   try {
     await facturasService.eliminarFactura({ id: req.params.id });
@@ -131,6 +150,7 @@ const eliminar = async (req, res) => {
 
 module.exports = {
   actualizar,
+  actualizarDesdeJson,
   cargarExcel,
   cargarFoto,
   cargarJson,

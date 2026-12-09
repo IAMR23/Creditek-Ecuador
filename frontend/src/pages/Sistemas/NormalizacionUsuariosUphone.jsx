@@ -1,3 +1,4 @@
+/* eslint-disable react/prop-types */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Swal from "sweetalert2";
 import {
@@ -12,8 +13,13 @@ import {
   UserRoundX,
 } from "lucide-react";
 import { api } from "../../api/client";
+import {
+  obtenerAgenciaUsuarioUphone,
+  USUARIOS_UPHONE_POR_AGENCIA,
+} from "../../config/usuariosUphone";
 
 const ENDPOINT = "/api/sistemas/uphone-usuarios";
+const CLAVES_CONFIGURADAS = USUARIOS_UPHONE_POR_AGENCIA.flatMap(({ usuarios }) => usuarios);
 
 const getErrorMessage = (error, fallback) =>
   error.response?.data?.message || error.message || fallback;
@@ -25,19 +31,49 @@ const formatearFecha = (fecha) => {
   }).format(new Date(`${String(fecha).slice(0, 10)}T12:00:00`));
 };
 
-export default function NormalizacionUsuariosUphone() {
+const obtenerCanal = (agencia) => agencia === "CHILLOGALLO" ? "Call Center" : "Piso";
+
+export default function NormalizacionUsuariosUphone({
+  endpoint = ENDPOINT,
+  embebido = false,
+}) {
   const [normalizaciones, setNormalizaciones] = useState([]);
   const [usuarios, setUsuarios] = useState([]);
   const [selecciones, setSelecciones] = useState({});
+  const [agenciasSeleccionadas, setAgenciasSeleccionadas] = useState({});
   const [busqueda, setBusqueda] = useState("");
+  const [agenciaFiltro, setAgenciaFiltro] = useState("");
   const [loading, setLoading] = useState(true);
   const [guardando, setGuardando] = useState(null);
 
   const cargar = useCallback(async () => {
     setLoading(true);
     try {
-      const { data } = await api.get(ENDPOINT);
-      const filas = data.normalizaciones || [];
+      const { data } = await api.get(endpoint);
+      const filasBase = data.normalizaciones || [];
+      const clavesBase = new Set(filasBase.map((fila) => String(fila.usuarioUphone || "").toUpperCase()));
+      const filasApi = [
+        ...filasBase,
+        ...(data.asignaciones || []).filter((fila) => !clavesBase.has(
+          String(fila.usuarioUphone || "").toUpperCase(),
+        )),
+      ];
+      const filasPorClave = new Map(
+        filasApi.map((fila) => [String(fila.usuarioUphone || "").toUpperCase(), fila]),
+      );
+      const filas = [
+        ...CLAVES_CONFIGURADAS.map((usuarioUphone) =>
+          filasPorClave.get(usuarioUphone) || {
+            usuarioUphone,
+            nombreReportado: null,
+            solicitudes: 0,
+            ultimaSolicitud: null,
+            usuarioRve: null,
+          }),
+        ...filasApi.filter((fila) => !CLAVES_CONFIGURADAS.includes(
+          String(fila.usuarioUphone || "").toUpperCase(),
+        )),
+      ];
       setNormalizaciones(filas);
       setUsuarios(data.usuarios || []);
       setSelecciones(
@@ -48,6 +84,10 @@ export default function NormalizacionUsuariosUphone() {
           ]),
         ),
       );
+      setAgenciasSeleccionadas(Object.fromEntries(filas.map((fila) => [
+        fila.usuarioUphone,
+        fila.agenciaUphone || obtenerAgenciaUsuarioUphone(fila.usuarioUphone) || "",
+      ])));
     } catch (error) {
       Swal.fire(
         "Error",
@@ -57,7 +97,7 @@ export default function NormalizacionUsuariosUphone() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [endpoint]);
 
   useEffect(() => {
     cargar();
@@ -65,16 +105,19 @@ export default function NormalizacionUsuariosUphone() {
 
   const filasFiltradas = useMemo(() => {
     const texto = busqueda.trim().toLocaleLowerCase("es");
-    if (!texto) return normalizaciones;
-    return normalizaciones.filter((fila) =>
-      [
+    return normalizaciones.filter((fila) => {
+      const agencia = agenciasSeleccionadas[fila.usuarioUphone] || "SIN AGENCIA";
+      const coincideAgencia = !agenciaFiltro || agencia === agenciaFiltro;
+      const coincideTexto = !texto || [
         fila.usuarioUphone,
         fila.nombreReportado,
         fila.usuarioRve?.nombre,
         fila.usuarioRve?.email,
-      ].some((valor) => String(valor || "").toLocaleLowerCase("es").includes(texto)),
-    );
-  }, [busqueda, normalizaciones]);
+        agencia,
+      ].some((valor) => String(valor || "").toLocaleLowerCase("es").includes(texto));
+      return coincideAgencia && coincideTexto;
+    });
+  }, [agenciaFiltro, agenciasSeleccionadas, busqueda, normalizaciones]);
 
   const totales = useMemo(() => {
     const asignadas = normalizaciones.filter((fila) => fila.usuarioRve).length;
@@ -87,6 +130,7 @@ export default function NormalizacionUsuariosUphone() {
 
   const guardar = async (fila) => {
     const valorSeleccionado = selecciones[fila.usuarioUphone] || "";
+    const agenciaUphone = agenciasSeleccionadas[fila.usuarioUphone] || "";
     const usuarioId = valorSeleccionado ? Number(valorSeleccionado) : null;
     const idActual = fila.usuarioRve?.id || null;
     if (usuarioId === idActual) return;
@@ -129,8 +173,11 @@ export default function NormalizacionUsuariosUphone() {
     setGuardando(fila.usuarioUphone);
     try {
       const { data } = await api.put(
-        `${ENDPOINT}/${encodeURIComponent(fila.usuarioUphone)}`,
-        { usuarioId },
+        `${endpoint}/${encodeURIComponent(fila.usuarioUphone)}`,
+        {
+          usuarioId,
+          agenciaUphone,
+        },
       );
       await cargar();
       Swal.fire({
@@ -173,20 +220,20 @@ export default function NormalizacionUsuariosUphone() {
   ];
 
   return (
-    <div className="min-h-screen bg-slate-50 p-4 sm:p-6 lg:p-8">
+    <div className={embebido ? "rounded-xl bg-slate-50 p-1" : "min-h-screen bg-slate-50 p-4 sm:p-6 lg:p-8"}>
       <div className="mx-auto max-w-7xl space-y-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <p className="text-sm font-semibold uppercase tracking-wider text-blue-600">
-              Sistemas · Uphone
+              {embebido ? "Jefes comerciales · Uphone" : "Sistemas · Uphone"}
             </p>
             <h1 className="mt-1 text-2xl font-bold text-slate-900 sm:text-3xl">
-              Normalización de usuarios Uphone
+              {embebido ? "Configuración de usuarios y agencias" : "Normalización de usuarios Uphone"}
             </h1>
             <p className="mt-2 max-w-3xl text-sm text-slate-600">
-              La clave Uphone es el identificador estable. Vincúlala con la persona que
-              la usa actualmente en RVE, aunque el reporte conserve el nombre histórico
-              del propietario anterior.
+              Vincula cada clave Uphone con la persona que realmente la utiliza. La agencia
+              corresponde a la credencial, sin cambiar la agencia laboral del usuario en RVE.
+              Chillogallo se mantiene únicamente como Call Center y equivale a Martha Bucaram.
             </p>
           </div>
           <button
@@ -227,7 +274,20 @@ export default function NormalizacionUsuariosUphone() {
                 Los cambios afectan el nombre mostrado en los reportes; no alteran las solicitudes históricas.
               </p>
             </div>
-            <label className="relative block sm:w-80">
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <select
+                value={agenciaFiltro}
+                onChange={(event) => setAgenciaFiltro(event.target.value)}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 outline-none focus:border-blue-500"
+                aria-label="Filtrar por agencia Uphone"
+              >
+                <option value="">Todas las agencias</option>
+                {USUARIOS_UPHONE_POR_AGENCIA.map(({ agencia }) => (
+                  <option key={agencia} value={agencia}>{agencia}</option>
+                ))}
+                <option value="SIN AGENCIA">Sin agencia configurada</option>
+              </select>
+              <label className="relative block sm:w-80">
               <Search
                 size={17}
                 className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
@@ -238,7 +298,8 @@ export default function NormalizacionUsuariosUphone() {
                 placeholder="Buscar clave, nombre o correo..."
                 className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
               />
-            </label>
+              </label>
+            </div>
           </div>
 
           {loading ? (
@@ -256,6 +317,7 @@ export default function NormalizacionUsuariosUphone() {
                 <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                   <tr>
                     <th className="px-4 py-3">Clave Uphone</th>
+                    <th className="px-4 py-3">Agencia / canal</th>
                     <th className="px-4 py-3">Nombre en reporte</th>
                     <th className="px-4 py-3">Actividad</th>
                     <th className="min-w-72 px-4 py-3">Persona actual en RVE</th>
@@ -265,8 +327,10 @@ export default function NormalizacionUsuariosUphone() {
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {filasFiltradas.map((fila) => {
+                    const agencia = agenciasSeleccionadas[fila.usuarioUphone] || "";
                     const seleccion = selecciones[fila.usuarioUphone] || "";
-                    const modificada = seleccion !== String(fila.usuarioRve?.id || "");
+                    const agenciaOriginal = fila.agenciaUphone || obtenerAgenciaUsuarioUphone(fila.usuarioUphone) || "";
+                    const modificada = seleccion !== String(fila.usuarioRve?.id || "") || agencia !== agenciaOriginal;
                     const estaGuardando = guardando === fila.usuarioUphone;
                     return (
                       <tr key={fila.usuarioUphone} className="align-middle hover:bg-slate-50/70">
@@ -274,6 +338,24 @@ export default function NormalizacionUsuariosUphone() {
                           <span className="rounded-md bg-blue-50 px-2.5 py-1 font-mono font-semibold text-blue-700">
                             {fila.usuarioUphone}
                           </span>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-4">
+                          <select
+                            value={agencia}
+                            onChange={(event) => setAgenciasSeleccionadas((actual) => ({
+                              ...actual,
+                              [fila.usuarioUphone]: event.target.value,
+                            }))}
+                            className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm font-semibold text-slate-800"
+                          >
+                            <option value="">Seleccionar agencia</option>
+                            {USUARIOS_UPHONE_POR_AGENCIA.map(({ agencia: opcion }) => (
+                              <option key={opcion} value={opcion}>{opcion}</option>
+                            ))}
+                          </select>
+                          <p className={`mt-0.5 text-xs font-semibold ${agencia === "CHILLOGALLO" ? "text-fuchsia-700" : "text-slate-500"}`}>
+                            {agencia ? obtenerCanal(agencia) : "Pendiente de organizar"}
+                          </p>
                         </td>
                         <td className="px-4 py-4">
                           <p className="font-medium text-slate-800">
@@ -326,7 +408,7 @@ export default function NormalizacionUsuariosUphone() {
                           <button
                             type="button"
                             onClick={() => guardar(fila)}
-                            disabled={!modificada || Boolean(guardando)}
+                            disabled={!modificada || !agencia || Boolean(guardando)}
                             className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300"
                           >
                             {estaGuardando ? (

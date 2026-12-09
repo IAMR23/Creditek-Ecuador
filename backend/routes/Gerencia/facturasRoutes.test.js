@@ -13,6 +13,7 @@ jest.mock("../../middleware/authMiddleware", () => ({
 }));
 jest.mock("../../controllers/Gerencia/facturasController", () => ({
   actualizar: (_req, res) => res.json({ ok: true }),
+  actualizarDesdeJson: (_req, res) => res.json({ ok: true }),
   cargarExcel: (_req, res) => res.status(201).json({ ok: true }),
   cargarFoto: (_req, res) => res.json({ ok: true }),
   eliminar: (_req, res) => res.json({ ok: true }),
@@ -72,6 +73,14 @@ describe("rutas de facturas", () => {
       .patch("/api/gerencia/facturas/7")
       .set("x-test-permisos", "Gerencia")
       .send({ proveedor: "Proveedor actualizado" })
+      .expect(200);
+  });
+
+  test("permite actualizar una factura desde JSON con permiso de Gerencia", async () => {
+    await request(createApp())
+      .patch("/api/gerencia/facturas/7/carga-json")
+      .set("x-test-permisos", "Gerencia")
+      .attach("archivo", Buffer.from('{"numeroFactura":"001"}'), "factura.json")
       .expect(200);
   });
 

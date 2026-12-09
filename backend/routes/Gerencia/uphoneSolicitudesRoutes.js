@@ -58,6 +58,8 @@ router.use(
   requirePermission("Jefes Comerciales"),
 );
 router.get("/exportar", controller.exportar);
+router.get("/configuracion/usuarios", controller.listarConfiguracionUsuarios);
+router.put("/configuracion/usuarios/:usuarioUphone", controller.guardarConfiguracionUsuario);
 router.get("/", controller.listar);
 router.delete("/:id", controller.eliminar);
 router.post("/importar-manual", cargarExcel, controller.importarManual);

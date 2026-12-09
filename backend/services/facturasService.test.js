@@ -16,6 +16,7 @@ jest.mock("fs/promises", () => ({
 
 const {
   actualizarFactura,
+  actualizarFacturaDesdeJson,
   cargarJsonTexto,
   crearFacturaDesdeFoto,
   eliminarFactura,
@@ -27,7 +28,10 @@ const {
   normalizarFactura,
   normalizarDepartamento,
   normalizarFiltros,
+  normalizarFechaFoto,
+  normalizarFormaPagoFoto,
   normalizarMonto,
+  normalizarTotalFoto,
   normalizarCategoriaFactura,
   normalizarTipoDocumentoFoto,
   obtenerDashboardCategorias,
@@ -269,11 +273,17 @@ describe("facturasService", () => {
       userId: 3,
       tipo: "Nota de Venta",
       categoria: "Mantenimiento y repuestos",
+      total: "115.58",
+      fechaFactura: "2026-12-08",
+      formaPago: "Transferencia",
     });
 
     expect(factura.update).toHaveBeenCalledWith(expect.objectContaining({
       tipo: "Nota de Venta",
       categoria: "MANTENIMIENTO_REPUESTOS",
+      total: 115.58,
+      fechaFactura: "2026-12-08",
+      formaPago: "Transferencia",
       cargadoPorId: 3,
       revisada: false,
     }));
@@ -295,15 +305,55 @@ describe("facturasService", () => {
       userId: 9,
       tipo: "Factura",
       categoria: "Envio de mercaderia",
+      total: "42,50",
+      fechaFactura: "2026-12-09",
+      formaPago: "Efectivo",
     });
 
     expect(FacturaRegistro.create).toHaveBeenCalledWith(expect.objectContaining({
       cargadoPorId: 9,
       tipo: "Factura",
       categoria: "ENVIO_MERCADERIA",
+      total: 42.5,
+      fechaFactura: "2026-12-09",
+      formaPago: "Efectivo",
       departamento: "LOGISTICA",
     }));
     expect(resultado.categoria).toBe("ENVIO_MERCADERIA");
+    expect(resultado.total).toBe(42.5);
+  });
+
+  test.each([undefined, "", "12.345", "USD 12", "-1"])(
+    "rechaza un total de foto invalido: %s",
+    (total) => {
+      expect(() => normalizarTotalFoto(total)).toThrow(/total|numeros/i);
+    },
+  );
+
+  test.each([
+    ["0", 0],
+    ["15", 15],
+    ["15.5", 15.5],
+    ["15,50", 15.5],
+  ])("acepta el total de foto %s", (entrada, esperado) => {
+    expect(normalizarTotalFoto(entrada)).toBe(esperado);
+  });
+
+  test("valida la fecha seleccionada para la foto", () => {
+    expect(normalizarFechaFoto("2026-12-09")).toBe("2026-12-09");
+    expect(() => normalizarFechaFoto("2026-13-40")).toThrow(/fecha.*no es valida/i);
+  });
+
+  test.each([
+    ["efectivo", "Efectivo"],
+    ["TRANSFERENCIA", "Transferencia"],
+    ["Tarjeta", "Tarjeta"],
+  ])("normaliza la forma de pago de foto %s", (entrada, esperado) => {
+    expect(normalizarFormaPagoFoto(entrada)).toBe(esperado);
+  });
+
+  test("rechaza una forma de pago de foto no permitida", () => {
+    expect(() => normalizarFormaPagoFoto("Cheque")).toThrow(/forma de pago/i);
   });
 
   test("elimina definitivamente el registro y su foto local", async () => {
@@ -338,16 +388,37 @@ describe("facturasService", () => {
     ).toThrow(/WEBP valido/);
   });
 
-  test("filtra la fecha de carga usando el dia completo de Ecuador", () => {
+  test("aplica juntos todos los filtros del listado", () => {
+    const { Op } = require("sequelize");
     const where = normalizarFiltros({
-      fechaCargaInicio: "2026-11-10",
-      fechaCargaFin: "2026-11-11",
+      busqueda: "Proveedor Uno",
+      estado: "Pendiente",
+      tipo: "Factura",
+      formaPago: "Transferencia",
+      departamento: "logistica",
+      cargadoPorId: "9",
+      fechaInicio: "2026-11-01",
+      fechaFin: "2026-11-30",
     });
 
-    expect(where.createdAt[require("sequelize").Op.gte].toISOString())
-      .toBe("2026-11-10T05:00:00.000Z");
-    expect(where.createdAt[require("sequelize").Op.lte].toISOString())
-      .toBe("2026-11-12T04:59:59.999Z");
+    expect(where).toMatchObject({
+      estado: "Pendiente",
+      tipo: "Factura",
+      formaPago: "Transferencia",
+      departamento: "LOGISTICA",
+      cargadoPorId: 9,
+    });
+    expect(where[Op.or]).toHaveLength(9);
+    expect(where.fechaFactura[Op.gte]).toBe("2026-11-01");
+    expect(where.fechaFactura[Op.lte]).toBe("2026-11-30");
+    expect(where.createdAt).toBeUndefined();
+  });
+
+  test.each([
+    [{ fechaInicio: "2026-11-30", fechaFin: "2026-11-01" }, /fecha inicial de la factura/],
+    [{ fechaInicio: "2026-02-31" }, /fecha inicial de la factura no es valida/],
+  ])("rechaza rangos de fecha invalidos", (filtros, mensaje) => {
+    expect(() => normalizarFiltros(filtros)).toThrow(mensaje);
   });
 
   test("rechaza contenido pegado que no sea JSON valido", async () => {
@@ -481,6 +552,56 @@ describe("facturasService", () => {
     ).resolves.toMatchObject({ numeroFactura: "001-001-0002" });
   });
 
+  test("actualiza una factura desde un JSON sin borrar campos ausentes", async () => {
+    const factura = {
+      id: 7,
+      proveedor: "Proveedor anterior",
+      categoria: "COMIDA",
+      enlaceFoto: "/uploads/facturas/factura.webp",
+      update: jest.fn(async function update(datos) {
+        Object.assign(this, datos);
+      }),
+      toJSON() {
+        return { ...this, update: undefined, toJSON: undefined };
+      },
+    };
+    FacturaRegistro.findByPk = jest.fn().mockResolvedValue(factura);
+    const contenido = Buffer.from(JSON.stringify({
+      proveedor: "Proveedor JSON",
+      total: 42.5,
+      categoria: "Gasolina",
+    }));
+
+    const resultado = await actualizarFacturaDesdeJson({
+      id: 7,
+      file: {
+        buffer: contenido,
+        size: contenido.length,
+        originalname: "factura-7.json",
+      },
+    });
+
+    expect(factura.update).toHaveBeenCalledWith(expect.objectContaining({
+      proveedor: "Proveedor JSON",
+      total: 42.5,
+      categoria: "GASOLINA",
+      nombreArchivoJson: "factura-7.json",
+    }));
+    expect(resultado.enlaceFoto).toBe("/uploads/facturas/factura.webp");
+  });
+
+  test("rechaza editar desde un JSON con varias facturas", async () => {
+    const contenido = Buffer.from(JSON.stringify([{ total: 10 }, { total: 20 }]));
+    await expect(actualizarFacturaDesdeJson({
+      id: 7,
+      file: {
+        buffer: contenido,
+        size: contenido.length,
+        originalname: "varias.json",
+      },
+    })).rejects.toThrow(/exactamente una factura/);
+  });
+
   test("marca una foto como revisada sin impedir volver a consultarla", async () => {
     const factura = {
       id: 7,
@@ -506,6 +627,10 @@ describe("facturasService", () => {
       .toMatchObject({ departamento: "SISTEMAS" });
   });
 
+  test("filtra facturas por el usuario que las subio", () => {
+    expect(normalizarFiltros({ cargadoPorId: "9" })).toMatchObject({ cargadoPorId: 9 });
+  });
+
   test("ordena el historial por la fecha de carga mas reciente", async () => {
     FacturaRegistro.findAndCountAll = jest.fn().mockResolvedValue({
       rows: [],
@@ -521,6 +646,23 @@ describe("facturasService", () => {
         order: [["createdAt", "DESC"], ["id", "DESC"]],
       }),
     );
+  });
+
+  test("devuelve el catalogo de usuarios que han subido facturas", async () => {
+    FacturaRegistro.findAndCountAll = jest.fn().mockResolvedValue({ rows: [], count: 0 });
+    FacturaRegistro.sum = jest.fn().mockResolvedValue(0);
+    FacturaRegistro.findAll = jest.fn()
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ cargadoPorId: 9 }]);
+    require("../models/Usuario").findAll = jest.fn().mockResolvedValue([
+      { id: 9, nombre: "Repartidor Uno", usuario: "repartidor1" },
+    ]);
+
+    const resultado = await listar({ page: 1, limit: 25 });
+
+    expect(resultado.catalogos.usuariosCarga).toEqual([
+      { id: 9, nombre: "Repartidor Uno", usuario: "repartidor1" },
+    ]);
   });
 
   test.each([
@@ -570,5 +712,46 @@ describe("facturasService", () => {
       { categoria: "COMIDA", cantidad: 1, monto: 12.25 },
       { categoria: "SIN_CATEGORIA", cantidad: 3, monto: 0 },
     ]));
+  });
+
+  test("filtra el dashboard por el usuario que subio la factura", async () => {
+    FacturaRegistro.findAll = jest.fn().mockResolvedValue([]);
+
+    await obtenerDashboardCategorias({ periodo: "HOY", cargadoPorId: "9" });
+
+    expect(FacturaRegistro.findAll).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        cargadoPorId: 9,
+        fechaFactura: expect.any(Object),
+      }),
+    }));
+  });
+
+  test("aplica al dashboard los mismos filtros del listado sobre la fecha de factura", async () => {
+    const { Op } = require("sequelize");
+    FacturaRegistro.findAll = jest.fn().mockResolvedValue([]);
+
+    await obtenerDashboardCategorias({
+      periodo: "RANGO",
+      fechaInicio: "2026-10-05",
+      fechaFin: "2026-10-18",
+      estado: "Pendiente",
+      tipo: "Factura",
+      formaPago: "Efectivo",
+      departamento: "logistica",
+      cargadoPorId: "9",
+    });
+
+    const { where } = FacturaRegistro.findAll.mock.calls[0][0];
+    expect(where).toMatchObject({
+      estado: "Pendiente",
+      tipo: "Factura",
+      formaPago: "Efectivo",
+      departamento: "LOGISTICA",
+      cargadoPorId: 9,
+    });
+    expect(where.fechaFactura[Op.gte]).toBe("2026-10-05");
+    expect(where.fechaFactura[Op.lte]).toBe("2026-10-18");
+    expect(where.createdAt).toBeUndefined();
   });
 });

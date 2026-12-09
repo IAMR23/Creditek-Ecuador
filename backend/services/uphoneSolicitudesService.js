@@ -914,6 +914,11 @@ const obtenerVentasRvePorAgencia = async ({
       AND (
         :filtrarUsuarios = FALSE
         OR LOWER(BTRIM(u."usuarioUphone")) IN (:usuariosUphone)
+        OR u.id IN (
+          SELECT asignacion."usuarioId"
+          FROM uphone_usuario_asignaciones asignacion
+          WHERE LOWER(BTRIM(asignacion."usuarioUphone")) IN (:usuariosUphone)
+        )
       )
       AND (
         :agenciaRve IS NULL
@@ -1024,8 +1029,14 @@ const obtenerClientesPorVendedor = async ({ desde, hasta, usuariosUphone, agenci
         COUNT(*) FILTER (WHERE s.resultado = 'denegadas')::integer AS denegadas,
         COUNT(*) FILTER (WHERE s.resultado = 'otros')::integer AS otros
       FROM clientes_priorizados s
+      LEFT JOIN uphone_usuario_asignaciones asignacion
+        ON LOWER(BTRIM(asignacion."usuarioUphone")) = LOWER(s.usuario_uphone_clave)
       LEFT JOIN usuarios u
-        ON LOWER(BTRIM(u."usuarioUphone")) = LOWER(s.usuario_uphone_clave)
+        ON u.id = asignacion."usuarioId"
+        OR (
+          asignacion.id IS NULL
+          AND LOWER(BTRIM(u."usuarioUphone")) = LOWER(s.usuario_uphone_clave)
+        )
       WHERE s.prioridad_cliente = 1
       GROUP BY
         u.id,
@@ -1143,9 +1154,16 @@ const obtenerResumenTelefonos099999 = async ({
         u.nombre AS usuario_nombre,
         u."usuarioUphone" AS usuario_uphone_rve
       FROM solicitudes_periodo
-      LEFT JOIN usuarios u
-        ON LOWER(BTRIM(u."usuarioUphone"))
+      LEFT JOIN uphone_usuario_asignaciones asignacion
+        ON LOWER(BTRIM(asignacion."usuarioUphone"))
           = LOWER(solicitudes_periodo.usuario_uphone_clave)
+      LEFT JOIN usuarios u
+        ON u.id = asignacion."usuarioId"
+        OR (
+          asignacion.id IS NULL
+          AND LOWER(BTRIM(u."usuarioUphone"))
+            = LOWER(solicitudes_periodo.usuario_uphone_clave)
+        )
     ), solicitudes_etiquetadas AS (
       SELECT
         solicitudes_normalizadas.*,
@@ -1204,11 +1222,22 @@ const obtenerUsuariosUphone = async () =>
   UphoneSolicitud.sequelize.query(
     `
       SELECT
-        id,
-        nombre,
-        BTRIM("usuarioUphone") AS "usuarioUphone"
-      FROM usuarios
-      WHERE NULLIF(BTRIM("usuarioUphone"), '') IS NOT NULL
+        asignacion."usuarioId" AS id,
+        COALESCE(usuario.nombre, asignacion."usuarioUphone") AS nombre,
+        BTRIM(asignacion."usuarioUphone") AS "usuarioUphone"
+      FROM uphone_usuario_asignaciones asignacion
+      LEFT JOIN usuarios usuario ON usuario.id = asignacion."usuarioId"
+      UNION
+      SELECT
+        usuario.id,
+        usuario.nombre,
+        BTRIM(usuario."usuarioUphone") AS "usuarioUphone"
+      FROM usuarios usuario
+      WHERE NULLIF(BTRIM(usuario."usuarioUphone"), '') IS NOT NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM uphone_usuario_asignaciones asignacion
+          WHERE LOWER(BTRIM(asignacion."usuarioUphone")) = LOWER(BTRIM(usuario."usuarioUphone"))
+        )
       ORDER BY nombre ASC, "usuarioUphone" ASC
     `,
     { type: QueryTypes.SELECT },

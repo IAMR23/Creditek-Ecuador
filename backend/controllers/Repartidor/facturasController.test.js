@@ -10,7 +10,13 @@ describe("facturasController de repartidor", () => {
     const factura = { id: 7, tipo: "Nota de Venta" };
     facturasService.crearFacturaDesdeFoto.mockResolvedValue(factura);
     const req = {
-      body: { tipo: "Nota de Venta" },
+      body: {
+        tipo: "Nota de Venta",
+        categoria: "PEAJE",
+        total: "3.25",
+        fechaFactura: "2026-12-09",
+        formaPago: "Efectivo",
+      },
       file: { originalname: "factura.webp" },
       user: { id: 9 },
     };
@@ -25,6 +31,10 @@ describe("facturasController de repartidor", () => {
       file: req.file,
       userId: 9,
       tipo: "Nota de Venta",
+      categoria: "PEAJE",
+      total: "3.25",
+      fechaFactura: "2026-12-09",
+      formaPago: "Efectivo",
     });
     expect(res.status).toHaveBeenCalledWith(201);
     expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ ok: true, factura }));

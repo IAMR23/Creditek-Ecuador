@@ -7,6 +7,7 @@ jest.mock("../../services/uphoneSolicitudesService", () => ({
 jest.mock("../../controllers/Gerencia/uphoneSolicitudesController", () => ({
   eliminar: jest.fn((_req, res) => res.json({ ok: true })),
   exportar: jest.fn((_req, res) => res.send(Buffer.from("excel"))),
+  guardarConfiguracionUsuario: jest.fn((_req, res) => res.json({ ok: true })),
   listar: jest.fn((_req, res) => res.json({ ok: true, solicitudes: [] })),
   importarApiKey: jest.fn((req, res) =>
     res.status(201).json({ ok: true, archivo: req.file.originalname }),
@@ -14,6 +15,11 @@ jest.mock("../../controllers/Gerencia/uphoneSolicitudesController", () => ({
   importarManual: jest.fn((req, res) =>
     res.status(201).json({ ok: true, archivo: req.file.originalname }),
   ),
+  listarConfiguracionUsuarios: jest.fn((_req, res) => res.json({
+    ok: true,
+    normalizaciones: [],
+    usuarios: [],
+  })),
 }));
 const mockAuthenticate = jest.fn((req, _res, next) => {
   req.user = { id: 7 };
@@ -73,6 +79,22 @@ describe("rutas de solicitudes Uphone", () => {
     expect(response.status).toBe(200);
     expect(controller.exportar).toHaveBeenCalled();
     expect(controller.exportar.mock.calls[0][0].query.estado).toBe("PENDIENTE");
+  });
+
+  test("permite consultar y guardar la configuracion con permiso de Jefes Comerciales", async () => {
+    const app = createApp();
+    const consulta = await request(app)
+      .get("/api/uphone/solicitudes/configuracion/usuarios")
+      .set("x-test-permission", "Jefes Comerciales");
+    const guardado = await request(app)
+      .put("/api/uphone/solicitudes/configuracion/usuarios/PABLO2027")
+      .set("x-test-permission", "Jefes Comerciales")
+      .send({ usuarioId: 44 });
+
+    expect(consulta.status).toBe(200);
+    expect(guardado.status).toBe(200);
+    expect(controller.listarConfiguracionUsuarios).toHaveBeenCalled();
+    expect(controller.guardarConfiguracionUsuario).toHaveBeenCalled();
   });
 
   test("permite eliminar con sesion RVE y permiso autorizado", async () => {

@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Camera, CheckCircle2, ImageUp, ReceiptText, RefreshCw, X } from "lucide-react";
-import imageCompression from "browser-image-compression";
 import Swal from "sweetalert2";
 import { api } from "../../api/client";
+import { esMontoFacturaValido, normalizarEntradaMonto } from "../../utils/facturaMonto";
+import { optimizarImagenFactura } from "../../utils/optimizarImagenFactura";
 
 const MAX_SOURCE_IMAGE_BYTES = 10 * 1024 * 1024;
-const MAX_PROCESSED_IMAGE_BYTES = 600 * 1024;
 const TIPOS_DOCUMENTO = ["Factura", "Nota de Venta", "Otros"];
+const FORMAS_PAGO = ["Efectivo", "Transferencia", "Tarjeta"];
 const CATEGORIAS_FACTURA = [
   ["INDRIVE", "Indrive"],
   ["ENVIO_MERCADERIA", "Envío de mercadería"],
@@ -19,10 +20,18 @@ const CATEGORIAS_FACTURA = [
 const mensajeError = (error) =>
   error.response?.data?.message || error.message || "No se pudo cargar la foto.";
 
+const fechaActual = () => {
+  const date = new Date();
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+};
+
 export default function SubirFactura() {
   const [foto, setFoto] = useState(null);
   const [tipoDocumento, setTipoDocumento] = useState("");
   const [categoria, setCategoria] = useState("");
+  const [total, setTotal] = useState("");
+  const [fechaFactura, setFechaFactura] = useState(fechaActual);
+  const [formaPago, setFormaPago] = useState("");
   const [subiendo, setSubiendo] = useState(false);
   const archivoRef = useRef(null);
   const camaraRef = useRef(null);
@@ -62,19 +71,26 @@ export default function SubirFactura() {
       );
       return;
     }
+    if (!fechaFactura) {
+      await Swal.fire("Selecciona la fecha", "Indica la fecha de la factura.", "warning");
+      return;
+    }
+    if (!FORMAS_PAGO.includes(formaPago)) {
+      await Swal.fire("Selecciona la forma de pago", "Elige Efectivo, Transferencia o Tarjeta.", "warning");
+      return;
+    }
+    if (!esMontoFacturaValido(total)) {
+      await Swal.fire(
+        "Ingresa el total",
+        "El total es obligatorio y debe tener solo numeros con maximo dos decimales.",
+        "warning",
+      );
+      return;
+    }
     if (!foto || subiendo) return;
     setSubiendo(true);
     try {
-      const processed = await imageCompression(foto, {
-        maxSizeMB: 0.55,
-        useWebWorker: true,
-        initialQuality: 0.9,
-        fileType: "image/webp",
-        alwaysKeepResolution: true,
-      });
-      if (processed.size > MAX_PROCESSED_IMAGE_BYTES) {
-        throw new Error("No se pudo reducir la imagen por debajo de 600 KB.");
-      }
+      const processed = await optimizarImagenFactura(foto);
 
       const formData = new FormData();
       formData.append(
@@ -83,12 +99,18 @@ export default function SubirFactura() {
       );
       formData.append("tipo", tipoDocumento);
       formData.append("categoria", categoria);
+      formData.append("total", total);
+      formData.append("fechaFactura", fechaFactura);
+      formData.append("formaPago", formaPago);
       const { data } = await api.post("/api/repartidor/facturas", formData, {
         headers: { "Content-Type": "multipart/form-data" },
       });
       setFoto(null);
       setTipoDocumento("");
       setCategoria("");
+      setTotal("");
+      setFechaFactura(fechaActual());
+      setFormaPago("");
       await Swal.fire({
         title: "Factura enviada",
         text: `${data.message} La fecha y hora se registraron automaticamente.`,
@@ -117,6 +139,22 @@ export default function SubirFactura() {
         </header>
 
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="mb-5">
+            <label htmlFor="forma-pago-factura" className="mb-2 block text-sm font-bold text-slate-800">
+              Forma de pago <span className="text-red-600">*</span>
+            </label>
+            <select
+              id="forma-pago-factura"
+              value={formaPago}
+              disabled={subiendo}
+              onChange={(event) => setFormaPago(event.target.value)}
+              className="h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-slate-900 outline-none transition focus:border-green-600 focus:ring-2 focus:ring-green-100 disabled:bg-slate-100"
+              required
+            >
+              <option value="">Selecciona una forma de pago</option>
+              {FORMAS_PAGO.map((value) => <option key={value} value={value}>{value}</option>)}
+            </select>
+          </div>
           <div className="mb-5">
             <label htmlFor="tipo-documento" className="mb-2 block text-sm font-bold text-slate-800">
               Tipo de documento <span className="text-red-600">*</span>
@@ -151,6 +189,43 @@ export default function SubirFactura() {
             </select>
             <p className="mt-1.5 text-xs text-slate-500">Mantenimiento y repuestos se registra como una sola categoría.</p>
           </div>
+          <div className="mb-5">
+            <label htmlFor="fecha-factura" className="mb-2 block text-sm font-bold text-slate-800">
+              Fecha de factura <span className="text-red-600">*</span>
+            </label>
+            <input
+              id="fecha-factura"
+              type="date"
+              value={fechaFactura}
+              disabled={subiendo}
+              onChange={(event) => setFechaFactura(event.target.value)}
+              className="h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-slate-900 outline-none transition focus:border-green-600 focus:ring-2 focus:ring-green-100 disabled:bg-slate-100"
+              required
+            />
+            <p className="mt-1.5 text-xs text-slate-500">Puedes cambiar la fecha antes de enviar la foto.</p>
+          </div>
+          <div className="mb-5">
+            <label htmlFor="total-factura" className="mb-2 block text-sm font-bold text-slate-800">
+              Total <span className="text-red-600">*</span>
+            </label>
+            <div className="relative">
+              <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 font-bold text-slate-500">$</span>
+              <input
+                id="total-factura"
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
+                maxLength={15}
+                value={total}
+                disabled={subiendo}
+                onChange={(event) => setTotal(normalizarEntradaMonto(event.target.value))}
+                placeholder="0.00"
+                className="h-12 w-full rounded-xl border border-slate-300 bg-white pl-8 pr-3 text-slate-900 outline-none transition focus:border-green-600 focus:ring-2 focus:ring-green-100 disabled:bg-slate-100"
+                required
+              />
+            </div>
+            <p className="mt-1.5 text-xs text-slate-500">Solo números y máximo dos decimales.</p>
+          </div>
           {!preview ? (
             <div className="grid gap-3 sm:grid-cols-2">
               <button type="button" onClick={() => camaraRef.current?.click()} className="flex min-h-40 flex-col items-center justify-center rounded-xl border-2 border-dashed border-green-300 bg-green-50 p-5 text-green-800 hover:bg-green-100">
@@ -175,9 +250,9 @@ export default function SubirFactura() {
               <div className="flex items-center gap-2 rounded-lg bg-green-50 p-3 text-sm text-green-800">
                 <CheckCircle2 size={18} /> Foto lista para enviar
               </div>
-              <button type="button" disabled={subiendo || !tipoDocumento || !categoria} onClick={subir} className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-green-700 px-4 font-bold text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-60">
+              <button type="button" disabled={subiendo || !tipoDocumento || !categoria || !fechaFactura || !formaPago || !esMontoFacturaValido(total)} onClick={subir} className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-green-700 px-4 font-bold text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-60">
                 {subiendo ? <RefreshCw size={19} className="animate-spin" /> : <ImageUp size={19} />}
-                {subiendo ? "Optimizando y enviando..." : tipoDocumento && categoria ? "Guardar foto" : "Completa tipo y categoría"}
+                {subiendo ? "Optimizando y enviando..." : tipoDocumento && categoria && fechaFactura && formaPago && esMontoFacturaValido(total) ? "Guardar foto" : "Completa todos los campos"}
               </button>
             </div>
           )}

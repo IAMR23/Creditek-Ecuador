@@ -7,6 +7,9 @@ const cargarFoto = async (req, res) => {
       userId: req.user.id,
       tipo: req.body?.tipo,
       categoria: req.body?.categoria,
+      total: req.body?.total,
+      fechaFactura: req.body?.fechaFactura,
+      formaPago: req.body?.formaPago,
     });
     return res.status(201).json({
       ok: true,

@@ -13,6 +13,7 @@ import {
   PhoneOff,
   RefreshCw,
   Search,
+  Settings,
   Trash2,
   Trophy,
   UploadCloud,
@@ -32,6 +33,7 @@ import Select from "react-select";
 import Swal from "sweetalert2";
 
 import api from "../../api/client";
+import NormalizacionUsuariosUphone from "../Sistemas/NormalizacionUsuariosUphone";
 
 const EMPTY_FILTERS = {
   q: "",
@@ -1058,6 +1060,19 @@ export default function SolicitudesUphone() {
           >
             <BarChart3 size={17} /> Dashboard
           </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "configuracion"}
+            onClick={() => setActiveTab("configuracion")}
+            className={`inline-flex flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition sm:flex-none ${
+              activeTab === "configuracion"
+                ? "bg-blue-600 text-white shadow-sm"
+                : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+            }`}
+          >
+            <Settings size={17} /> Configuración
+          </button>
         </div>
 
         {activeTab === "solicitudes" ? (
@@ -1339,7 +1354,7 @@ export default function SolicitudesUphone() {
           </div>
         </div>
           </>
-        ) : (
+        ) : activeTab === "dashboard" ? (
           <div className="space-y-5">
             <DashboardDateFilters
               filters={dashboardFilters}
@@ -1351,6 +1366,11 @@ export default function SolicitudesUphone() {
             />
             <DashboardPanel dashboard={data.dashboard || EMPTY_DASHBOARD} loading={loading} />
           </div>
+        ) : (
+          <NormalizacionUsuariosUphone
+            endpoint="/api/uphone/solicitudes/configuracion/usuarios"
+            embebido
+          />
         )}
       </div>
     </div>

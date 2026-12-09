@@ -15,6 +15,7 @@ const MAX_FACTURAS_POR_ARCHIVO = 1000;
 const MAX_LIMIT = 100;
 const CAMPOS_MONETARIOS = ["subtotal", "iva", "total"];
 const DEPARTAMENTOS = ["LOGISTICA", "COMERCIAL", "SISTEMAS"];
+const FORMAS_PAGO_FOTO = ["Efectivo", "Transferencia", "Tarjeta"];
 const TIPOS_DOCUMENTO_REPARTIDOR = {
   factura: "Factura",
   "nota de venta": "Nota de Venta",
@@ -143,6 +144,16 @@ const normalizarFecha = (value) => {
     : null;
 };
 
+const fechaActualEcuador = () =>
+  new Date(Date.now() - 5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+const normalizarFechaFoto = (value, valorPorDefecto = fechaActualEcuador()) => {
+  if (value === undefined || value === null || value === "") return valorPorDefecto;
+  const fecha = normalizarFecha(value);
+  if (!fecha) throw crearError("La fecha de la factura no es valida");
+  return fecha;
+};
+
 const normalizarMonto = (value) => {
   if (typeof value === "number") {
     return Number.isFinite(value) && value >= 0 ? Number(value.toFixed(2)) : null;
@@ -167,6 +178,27 @@ const normalizarMonto = (value) => {
   return Number.isFinite(number) && number >= 0 && number <= 999999999999.99
     ? Number(number.toFixed(2))
     : null;
+};
+
+const normalizarTotalFoto = (value) => {
+  const texto = normalizarTexto(value, 60)?.replace(",", ".");
+  if (!texto || !/^\d{1,12}(?:\.\d{1,2})?$/.test(texto)) {
+    throw crearError("Ingresa el total con solo numeros y maximo dos decimales");
+  }
+  const total = normalizarMonto(texto);
+  if (total === null) {
+    throw crearError("El total de la factura no es valido");
+  }
+  return total;
+};
+
+const normalizarFormaPagoFoto = (value) => {
+  const clave = normalizarClave(value);
+  const formaPago = FORMAS_PAGO_FOTO.find((item) => normalizarClave(item) === clave);
+  if (!formaPago) {
+    throw crearError("Selecciona la forma de pago: Efectivo, Transferencia o Tarjeta");
+  }
+  return formaPago;
 };
 
 const normalizarEnlace = (value) => {
@@ -488,13 +520,25 @@ const eliminarFotoLocal = async (enlaceFoto) => {
   }
 };
 
-const guardarFotoFactura = async ({ id, file, userId = null, tipo, categoria }) => {
+const guardarFotoFactura = async ({
+  id,
+  file,
+  userId = null,
+  tipo,
+  categoria,
+  total,
+  fechaFactura,
+  formaPago,
+}) => {
   const facturaId = normalizarId(id);
   const tipoDocumento = normalizarTipoDocumentoFoto(tipo);
   const categoriaFactura = normalizarCategoriaFactura(categoria);
   const extension = validarFotoFactura(file);
   const factura = await FacturaRegistro.findByPk(facturaId);
   if (!factura) throw crearError("Factura no encontrada", 404);
+  const totalFactura = normalizarTotalFoto(total ?? factura.total);
+  const fecha = normalizarFechaFoto(fechaFactura, factura.fechaFactura || fechaActualEcuador());
+  const formaPagoFactura = normalizarFormaPagoFoto(formaPago ?? factura.formaPago);
 
   await fs.mkdir(FACTURAS_UPLOAD_DIR, { recursive: true });
   const filename = `${crypto.randomUUID()}${extension}`;
@@ -508,6 +552,9 @@ const guardarFotoFactura = async ({ id, file, userId = null, tipo, categoria }) 
       enlaceFoto,
       tipo: tipoDocumento,
       categoria: categoriaFactura,
+      total: totalFactura,
+      fechaFactura: fecha,
+      formaPago: formaPagoFactura,
       ...(userId ? { cargadoPorId: userId } : {}),
       revisada: false,
       revisadaAt: null,
@@ -534,13 +581,24 @@ const eliminarFactura = async ({ id }) => {
   return { id: facturaId };
 };
 
-const crearFacturaDesdeFoto = async ({ file, userId, tipo, categoria }) => {
+const crearFacturaDesdeFoto = async ({
+  file,
+  userId,
+  tipo,
+  categoria,
+  total,
+  fechaFactura,
+  formaPago,
+}) => {
   const cargadoPorId = Number(userId);
   if (!Number.isInteger(cargadoPorId) || cargadoPorId < 1) {
     throw crearError("El usuario que carga la foto no es valido", 400);
   }
   const tipoDocumento = normalizarTipoDocumentoFoto(tipo);
   const categoriaFactura = normalizarCategoriaFactura(categoria);
+  const totalFactura = normalizarTotalFoto(total);
+  const fecha = normalizarFechaFoto(fechaFactura);
+  const formaPagoFactura = normalizarFormaPagoFoto(formaPago);
   const extension = validarFotoFactura(file);
   await fs.mkdir(FACTURAS_UPLOAD_DIR, { recursive: true });
   const filename = `${crypto.randomUUID()}${extension}`;
@@ -554,6 +612,9 @@ const crearFacturaDesdeFoto = async ({ file, userId, tipo, categoria }) => {
       cargadoPorId,
       tipo: tipoDocumento,
       categoria: categoriaFactura,
+      total: totalFactura,
+      fechaFactura: fecha,
+      formaPago: formaPagoFactura,
       departamento: "LOGISTICA",
       revisada: false,
     });
@@ -638,6 +699,49 @@ const actualizarFactura = async ({ id, payload }) => {
   return serializar(factura);
 };
 
+const actualizarFacturaDesdeJson = async ({ id, file }) => {
+  const facturaId = normalizarId(id);
+  validarArchivo(file);
+
+  const payload = parsearJson(file.buffer);
+  const facturas = extraerFacturas(payload);
+  if (facturas.length !== 1) {
+    throw crearError("El JSON de edicion debe contener exactamente una factura");
+  }
+
+  const payloadFactura = facturas[0];
+  const normalizada = normalizarFactura(payloadFactura);
+  const datos = Object.fromEntries(
+    Object.entries(normalizada).filter(([, value]) => value !== null),
+  );
+  const valoresOriginales = indexarObjeto(payloadFactura);
+  const departamentoOriginal = primerValor(valoresOriginales, [
+    "departamento",
+    "area",
+    "departamento correspondiente",
+  ]);
+  if (departamentoOriginal === null) delete datos.departamento;
+
+  const categoriaOriginal = primerValor(valoresOriginales, ["categoria", "categoria factura"]);
+  if (categoriaOriginal !== null) {
+    datos.categoria = normalizarCategoriaFactura(categoriaOriginal);
+  }
+
+  if (!Object.keys(datos).length) {
+    throw crearError("El JSON no contiene datos reconocidos para actualizar la factura");
+  }
+
+  const factura = await FacturaRegistro.findByPk(facturaId);
+  if (!factura) throw crearError("Factura no encontrada", 404);
+
+  await factura.update({
+    ...datos,
+    nombreArchivoJson: path.basename(file.originalname || "factura.json").slice(0, 255),
+    payloadOriginal: payloadFactura,
+  });
+  return serializar(factura);
+};
+
 const normalizarFiltros = (query = {}) => {
   const where = {};
   const search = normalizarTexto(query.busqueda, 120);
@@ -664,23 +768,20 @@ const normalizarFiltros = (query = {}) => {
   }
   const departamento = normalizarDepartamento(query.departamento);
   if (departamento) where.departamento = departamento;
+  if (query.cargadoPorId !== undefined && query.cargadoPorId !== null && query.cargadoPorId !== "") {
+    where.cargadoPorId = normalizarId(query.cargadoPorId);
+  }
   const start = normalizarFecha(query.fechaInicio);
   const end = normalizarFecha(query.fechaFin);
+  if (query.fechaInicio && !start) throw crearError("La fecha inicial de la factura no es valida");
+  if (query.fechaFin && !end) throw crearError("La fecha final de la factura no es valida");
+  if (start && end && start > end) {
+    throw crearError("La fecha inicial de la factura no puede ser posterior a la fecha final");
+  }
   if (start || end) {
     where.fechaFactura = {};
     if (start) where.fechaFactura[Op.gte] = start;
     if (end) where.fechaFactura[Op.lte] = end;
-  }
-  const uploadStart = normalizarFecha(query.fechaCargaInicio);
-  const uploadEnd = normalizarFecha(query.fechaCargaFin);
-  if (uploadStart || uploadEnd) {
-    where.createdAt = {};
-    if (uploadStart) {
-      where.createdAt[Op.gte] = new Date(`${uploadStart}T00:00:00-05:00`);
-    }
-    if (uploadEnd) {
-      where.createdAt[Op.lte] = new Date(`${uploadEnd}T23:59:59.999-05:00`);
-    }
   }
   return where;
 };
@@ -701,15 +802,25 @@ const listar = async (query = {}) => {
     FacturaRegistro.sum("iva", { where }),
     FacturaRegistro.sum("total", { where }),
   ]);
-  const catalogRows = await FacturaRegistro.findAll({
-    attributes: ["estado", "tipo", "formaPago"],
-    group: ["estado", "tipo", "formaPago"],
-    raw: true,
-  });
+  const [catalogRows, cargadoresRows] = await Promise.all([
+    FacturaRegistro.findAll({
+      attributes: ["estado", "tipo", "formaPago"],
+      group: ["estado", "tipo", "formaPago"],
+      raw: true,
+    }),
+    FacturaRegistro.findAll({
+      attributes: ["cargadoPorId"],
+      where: { cargadoPorId: { [Op.ne]: null } },
+      group: ["cargadoPorId"],
+      raw: true,
+    }),
+  ]);
+  const cargadoresIds = cargadoresRows
+    .map((row) => Number(row.cargadoPorId))
+    .filter((id) => Number.isInteger(id) && id > 0);
   const usuariosIds = [
     ...new Set(
-      rows
-        .flatMap((row) => [row.cargadoPorId, row.revisadaPorId])
+      [...rows.flatMap((row) => [row.cargadoPorId, row.revisadaPorId]), ...cargadoresIds]
         .map(Number)
         .filter((id) => Number.isInteger(id) && id > 0),
     ),
@@ -743,6 +854,10 @@ const listar = async (query = {}) => {
       tipos: [...new Set(catalogRows.map((row) => row.tipo).filter(Boolean))].sort(),
       formasPago: [...new Set(catalogRows.map((row) => row.formaPago).filter(Boolean))].sort(),
       departamentos: DEPARTAMENTOS,
+      usuariosCarga: cargadoresIds
+        .map((id) => usuariosPorId.get(id))
+        .filter(Boolean)
+        .sort((a, b) => String(a.nombre || a.usuario).localeCompare(String(b.nombre || b.usuario), "es")),
     },
     paginacion: {
       page,
@@ -822,13 +937,22 @@ const limitesDashboardCategorias = (query = {}, ahoraValue = new Date()) => {
 
 const obtenerDashboardCategorias = async (query = {}) => {
   const limites = limitesDashboardCategorias(query);
+  const where = normalizarFiltros({
+    estado: query.estado,
+    tipo: query.tipo,
+    formaPago: query.formaPago,
+    departamento: query.departamento,
+    cargadoPorId: query.cargadoPorId,
+    fechaInicio: limites.fechaInicio,
+    fechaFin: limites.fechaFin,
+  });
   const rows = await FacturaRegistro.findAll({
     attributes: [
       "categoria",
       [sequelize.fn("COUNT", sequelize.col("id")), "cantidad"],
       [sequelize.fn("COALESCE", sequelize.fn("SUM", sequelize.col("total")), 0), "monto"],
     ],
-    where: { createdAt: { [Op.gte]: limites.inicio, [Op.lt]: limites.fin } },
+    where,
     group: ["categoria"],
     raw: true,
   });
@@ -867,9 +991,11 @@ module.exports = {
   FACTURA_IMAGE_EXTENSIONS,
   CATEGORIAS_FACTURA,
   DEPARTAMENTOS,
+  FORMAS_PAGO_FOTO,
   MAX_FACTURA_IMAGE_BYTES,
   MAX_JSON_BYTES,
   actualizarFactura,
+  actualizarFacturaDesdeJson,
   cargarExcel,
   cargarJson,
   cargarJsonTexto,
@@ -881,10 +1007,13 @@ module.exports = {
   limitesDashboardCategorias,
   marcarRevisada,
   normalizarFecha,
+  normalizarFechaFoto,
+  normalizarFormaPagoFoto,
   normalizarFactura,
   normalizarDepartamento,
   normalizarFiltros,
   normalizarMonto,
+  normalizarTotalFoto,
   normalizarCategoriaFactura,
   normalizarTipoDocumentoFoto,
   obtenerDashboardCategorias,

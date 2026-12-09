@@ -7,6 +7,7 @@ Usuario.hasMany(LogisticaCombustibleRegistro, { foreignKey: 'userId', as: 'regis
 const Rol = require('./Rol');
 const Agencia = require('./Agencia');
 const UsuarioAgencia = require('./UsuarioAgencia');
+const UphoneUsuarioAsignacion = require('./UphoneUsuarioAsignacion');
 
 const Venta = require('./Venta');
 const DetalleVenta = require('./DetalleVenta');
@@ -295,6 +296,14 @@ Usuario.hasMany(UphoneSolicitud, {
 UphoneSolicitud.belongsTo(Usuario, {
   foreignKey: "importadoPorId",
   as: "importadoPor",
+});
+Usuario.hasMany(UphoneUsuarioAsignacion, {
+  foreignKey: "usuarioId",
+  as: "asignacionesUphone",
+});
+UphoneUsuarioAsignacion.belongsTo(Usuario, {
+  foreignKey: "usuarioId",
+  as: "usuario",
 });
 
 // Agencia ↔ Usuario (muchos a muchos)

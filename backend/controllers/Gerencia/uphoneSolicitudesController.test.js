@@ -4,7 +4,12 @@ jest.mock("../../services/uphoneSolicitudesService", () => ({
   importarExcel: jest.fn(),
   listar: jest.fn(),
 }));
+jest.mock("../../services/uphoneConfiguracionUsuariosService", () => ({
+  guardarConfiguracion: jest.fn(),
+  listarConfiguracion: jest.fn(),
+}));
 const service = require("../../services/uphoneSolicitudesService");
+const configuracionService = require("../../services/uphoneConfiguracionUsuariosService");
 const controller = require("./uphoneSolicitudesController");
 
 const createResponse = () => {
@@ -33,6 +38,14 @@ describe("uphoneSolicitudesController", () => {
       id: 14,
       numeroSolicitud: "4795152",
       cliente: "CLIENTE PRUEBA",
+    });
+    configuracionService.listarConfiguracion.mockResolvedValue({
+      normalizaciones: [],
+      usuarios: [],
+    });
+    configuracionService.guardarConfiguracion.mockResolvedValue({
+      usuarioUphone: "PABLO2027",
+      usuarioRve: { id: 44, nombre: "Raúl" },
     });
   });
 
@@ -106,6 +119,35 @@ describe("uphoneSolicitudesController", () => {
       ok: true,
       solicitud: expect.objectContaining({ id: 14 }),
     }));
+  });
+
+  test("lista la configuracion de usuarios para jefes comerciales", async () => {
+    const res = createResponse();
+
+    await controller.listarConfiguracionUsuarios({}, res);
+
+    expect(configuracionService.listarConfiguracion).toHaveBeenCalled();
+    expect(res.json).toHaveBeenCalledWith({
+      ok: true,
+      normalizaciones: [],
+      usuarios: [],
+    });
+  });
+
+  test("guarda la relacion entre una clave Uphone y el usuario RVE", async () => {
+    const res = createResponse();
+
+    await controller.guardarConfiguracionUsuario({
+      params: { usuarioUphone: "PABLO2027" },
+      body: { usuarioId: 44, agenciaUphone: "CHILLOGALLO" },
+    }, res);
+
+    expect(configuracionService.guardarConfiguracion).toHaveBeenCalledWith({
+      usuarioUphone: "PABLO2027",
+      usuarioId: 44,
+      agenciaUphone: "CHILLOGALLO",
+    });
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ ok: true }));
   });
 
 });

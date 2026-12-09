@@ -22,7 +22,6 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
-import imageCompression from "browser-image-compression";
 import Swal from "sweetalert2";
 import {
   Bar,
@@ -34,12 +33,14 @@ import {
   YAxis,
 } from "recharts";
 import { api } from "../../api/client";
+import { esMontoFacturaValido, normalizarEntradaMonto } from "../../utils/facturaMonto";
+import { optimizarImagenFactura } from "../../utils/optimizarImagenFactura";
 
 const API_BASE = "/api/gerencia/facturas";
 const MAX_SOURCE_IMAGE_BYTES = 10 * 1024 * 1024;
-const MAX_PROCESSED_IMAGE_BYTES = 600 * 1024;
 const DEPARTAMENTOS = ["LOGISTICA", "COMERCIAL", "SISTEMAS"];
 const TIPOS_DOCUMENTO_FOTO = ["Factura", "Nota de Venta", "Otros"];
+const FORMAS_PAGO_FOTO = ["Efectivo", "Transferencia", "Tarjeta"];
 const CATEGORIAS_FACTURA = [
   ["INDRIVE", "Indrive"],
   ["ENVIO_MERCADERIA", "Envío de mercadería"],
@@ -55,6 +56,7 @@ const crearFiltrosIniciales = () => ({
     tipo: "",
     formaPago: "",
     departamento: "",
+    cargadoPorId: "",
     fechaInicio: "",
     fechaFin: "",
 });
@@ -73,6 +75,22 @@ const edicionInicial = {
   departamento: "LOGISTICA",
   categoria: "",
 };
+
+const crearEdicionDesdeFactura = (factura = {}) => ({
+  fechaFactura: factura.fechaFactura || "",
+  proveedor: factura.proveedor || "",
+  identificacionProveedor: factura.identificacionProveedor || "",
+  numeroFactura: factura.numeroFactura || "",
+  subtotal: factura.subtotal ?? "",
+  iva: factura.iva ?? "",
+  total: factura.total ?? "",
+  formaPago: factura.formaPago || "",
+  estado: factura.estado || "",
+  observaciones: factura.observaciones || "",
+  tipo: factura.tipo || "",
+  departamento: factura.departamento || "LOGISTICA",
+  categoria: factura.categoria || "",
+});
 
 const money = new Intl.NumberFormat("es-EC", {
   style: "currency",
@@ -170,7 +188,9 @@ const fechaActual = () => {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 };
 
-function DashboardFacturas() {
+// El catálogo proviene del endpoint protegido de facturas y conserva una forma simple.
+// eslint-disable-next-line react/prop-types
+function DashboardFacturas({ catalogos = {} }) {
   const [periodo, setPeriodo] = useState("HOY");
   const [mes, setMes] = useState(mesActual);
   const [fechaInicio, setFechaInicio] = useState(fechaActual);
@@ -178,6 +198,11 @@ function DashboardFacturas() {
   const [dashboard, setDashboard] = useState(null);
   const [loadingDashboard, setLoadingDashboard] = useState(true);
   const [errorDashboard, setErrorDashboard] = useState("");
+  const [cargadoPorId, setCargadoPorId] = useState("");
+  const [estado, setEstado] = useState("");
+  const [tipo, setTipo] = useState("");
+  const [formaPago, setFormaPago] = useState("");
+  const [departamento, setDepartamento] = useState("");
 
   const cargarDashboard = useCallback(async () => {
     setLoadingDashboard(true);
@@ -186,6 +211,11 @@ function DashboardFacturas() {
       const { data } = await api.get(`${API_BASE}/dashboard-categorias`, {
         params: {
           periodo,
+          cargadoPorId,
+          estado,
+          tipo,
+          formaPago,
+          departamento,
           ...(periodo === "MES" ? { mes } : {}),
           ...(periodo === "RANGO" ? { fechaInicio, fechaFin } : {}),
         },
@@ -197,7 +227,7 @@ function DashboardFacturas() {
     } finally {
       setLoadingDashboard(false);
     }
-  }, [fechaFin, fechaInicio, mes, periodo]);
+  }, [cargadoPorId, departamento, estado, fechaFin, fechaInicio, formaPago, mes, periodo, tipo]);
 
   useEffect(() => {
     cargarDashboard();
@@ -232,7 +262,7 @@ function DashboardFacturas() {
             <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
               <CalendarDays size={18} className="text-teal-700" /> Período del dashboard
             </h2>
-            <p className="mt-1 text-xs text-slate-500">Los períodos se calculan con la fecha y hora de carga en Ecuador.</p>
+            <p className="mt-1 text-xs text-slate-500">Los períodos se calculan con la fecha de la factura.</p>
           </div>
           <button type="button" onClick={cargarDashboard} disabled={loadingDashboard} className="inline-flex h-9 items-center justify-center gap-2 rounded-md border border-slate-300 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">
             <RefreshCw size={15} className={loadingDashboard ? "animate-spin" : ""} /> Actualizar
@@ -244,6 +274,33 @@ function DashboardFacturas() {
               {label}
             </button>
           ))}
+          <select value={estado} onChange={(event) => setEstado(event.target.value)} className="h-9 rounded-md border border-teal-300 bg-white px-3 text-xs font-semibold text-slate-800" aria-label="Filtrar dashboard por estado">
+            <option value="">Todos los estados</option>
+            {(catalogos.estados || []).map((value) => <option key={value}>{value}</option>)}
+          </select>
+          <select value={tipo} onChange={(event) => setTipo(event.target.value)} className="h-9 rounded-md border border-teal-300 bg-white px-3 text-xs font-semibold text-slate-800" aria-label="Filtrar dashboard por tipo">
+            <option value="">Todos los tipos</option>
+            {(catalogos.tipos || []).map((value) => <option key={value}>{value}</option>)}
+          </select>
+          <select value={formaPago} onChange={(event) => setFormaPago(event.target.value)} className="h-9 rounded-md border border-teal-300 bg-white px-3 text-xs font-semibold text-slate-800" aria-label="Filtrar dashboard por forma de pago">
+            <option value="">Todas las formas de pago</option>
+            {(catalogos.formasPago || []).map((value) => <option key={value}>{value}</option>)}
+          </select>
+          <select value={departamento} onChange={(event) => setDepartamento(event.target.value)} className="h-9 rounded-md border border-teal-300 bg-white px-3 text-xs font-semibold text-slate-800" aria-label="Filtrar dashboard por departamento">
+            <option value="">Todos los departamentos</option>
+            {(catalogos.departamentos || []).map((value) => <option key={value}>{value}</option>)}
+          </select>
+          <select
+            value={cargadoPorId}
+            onChange={(event) => setCargadoPorId(event.target.value)}
+            className="h-9 rounded-md border border-teal-300 bg-white px-3 text-xs font-semibold text-slate-800 outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-100"
+            aria-label="Filtrar dashboard por usuario que subió"
+          >
+            <option value="">Todos los usuarios</option>
+            {(catalogos.usuariosCarga || []).map((usuario) => (
+              <option key={usuario.id} value={usuario.id}>{usuario.nombre || usuario.usuario}</option>
+            ))}
+          </select>
           {periodo === "MES" && (
             <input type="month" value={mes} onChange={(event) => setMes(event.target.value)} className="h-9 rounded-md border border-teal-300 bg-white px-3 text-xs font-semibold text-slate-800 outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-100" aria-label="Mes del dashboard" />
           )}
@@ -357,7 +414,7 @@ export default function Facturas() {
   const [tabActiva, setTabActiva] = useState("LISTADO");
   const [facturas, setFacturas] = useState([]);
   const [resumen, setResumen] = useState({ cantidad: 0, subtotal: 0, iva: 0, total: 0 });
-  const [catalogos, setCatalogos] = useState({ estados: [], tipos: [], formasPago: [], departamentos: DEPARTAMENTOS });
+  const [catalogos, setCatalogos] = useState({ estados: [], tipos: [], formasPago: [], departamentos: DEPARTAMENTOS, usuariosCarga: [] });
   const [paginacion, setPaginacion] = useState({ page: 1, limit: 25, totalPaginas: 1 });
   const [filtros, setFiltros] = useState(crearFiltrosIniciales);
   const [filtrosAplicados, setFiltrosAplicados] = useState(crearFiltrosIniciales);
@@ -374,6 +431,9 @@ export default function Facturas() {
   const [fotoArchivo, setFotoArchivo] = useState(null);
   const [tipoDocumentoFoto, setTipoDocumentoFoto] = useState("");
   const [categoriaFoto, setCategoriaFoto] = useState("");
+  const [totalFoto, setTotalFoto] = useState("");
+  const [fechaFoto, setFechaFoto] = useState(fechaActual);
+  const [formaPagoFoto, setFormaPagoFoto] = useState("");
   const [fotoVista, setFotoVista] = useState(null);
   const [zoomFoto, setZoomFoto] = useState(1);
   const [rotacionFoto, setRotacionFoto] = useState(0);
@@ -381,6 +441,10 @@ export default function Facturas() {
   const [facturaEditando, setFacturaEditando] = useState(null);
   const [edicion, setEdicion] = useState(edicionInicial);
   const [guardandoEdicion, setGuardandoEdicion] = useState(false);
+  const [subiendoJsonEdicion, setSubiendoJsonEdicion] = useState(false);
+  const [nombreJsonEdicion, setNombreJsonEdicion] = useState("");
+  const [modoJsonEdicion, setModoJsonEdicion] = useState("archivo");
+  const [contenidoJsonEdicion, setContenidoJsonEdicion] = useState("");
   const [eliminandoId, setEliminandoId] = useState(null);
 
   const fotoPreview = useMemo(
@@ -412,6 +476,7 @@ export default function Facturas() {
         tipos: [],
         formasPago: [],
         departamentos: DEPARTAMENTOS,
+        usuariosCarga: [],
         ...(data.catalogos || {}),
       });
       setPaginacion((current) => ({ ...current, ...(data.paginacion || {}) }));
@@ -549,6 +614,22 @@ export default function Facturas() {
       );
       return;
     }
+    if (!fechaFoto) {
+      await Swal.fire("Selecciona la fecha", "Indica la fecha de la factura.", "warning");
+      return;
+    }
+    if (!FORMAS_PAGO_FOTO.includes(formaPagoFoto)) {
+      await Swal.fire("Selecciona la forma de pago", "Elige Efectivo, Transferencia o Tarjeta.", "warning");
+      return;
+    }
+    if (!esMontoFacturaValido(totalFoto)) {
+      await Swal.fire(
+        "Ingresa el total",
+        "El total es obligatorio y debe tener solo numeros con maximo dos decimales.",
+        "warning",
+      );
+      return;
+    }
     if (!file) return;
     if (!(["image/jpeg", "image/png", "image/webp"].includes(file.type))) {
       await Swal.fire("Formato no válido", "Selecciona una imagen JPG, PNG o WEBP.", "info");
@@ -561,16 +642,7 @@ export default function Facturas() {
 
     setFotoSubiendoId(facturaId);
     try {
-      const processed = await imageCompression(file, {
-        maxSizeMB: 0.55,
-        useWebWorker: true,
-        initialQuality: 0.9,
-        fileType: "image/webp",
-        alwaysKeepResolution: true,
-      });
-      if (processed.size > MAX_PROCESSED_IMAGE_BYTES) {
-        throw new Error("No se pudo reducir la imagen por debajo de 600 KB.");
-      }
+      const processed = await optimizarImagenFactura(file);
 
       const lightweightFile = new File(
         [processed],
@@ -581,6 +653,9 @@ export default function Facturas() {
       formData.append("foto", lightweightFile);
       formData.append("tipo", tipoDocumentoFoto);
       formData.append("categoria", categoriaFoto);
+      formData.append("total", totalFoto);
+      formData.append("fechaFactura", fechaFoto);
+      formData.append("formaPago", formaPagoFoto);
       const { data } = await api.post(`${API_BASE}/${facturaId}/foto`, formData, {
         headers: { "Content-Type": "multipart/form-data" },
       });
@@ -593,6 +668,9 @@ export default function Facturas() {
       setFotoArchivo(null);
       setTipoDocumentoFoto("");
       setCategoriaFoto("");
+      setTotalFoto("");
+      setFechaFoto(fechaActual());
+      setFormaPagoFoto("");
       await Swal.fire({
         title: "Foto guardada",
         text: `Imagen optimizada a ${(lightweightFile.size / 1024).toFixed(0)} KB.`,
@@ -613,6 +691,9 @@ export default function Facturas() {
     setFotoArchivo(null);
     setTipoDocumentoFoto("");
     setCategoriaFoto(factura.categoria || "");
+    setTotalFoto(factura.total ?? "");
+    setFechaFoto(factura.fechaFactura || fechaActual());
+    setFormaPagoFoto(FORMAS_PAGO_FOTO.includes(factura.formaPago) ? factura.formaPago : "");
   };
 
   const verFoto = async (factura) => {
@@ -622,6 +703,9 @@ export default function Facturas() {
       id: factura.id,
       tipo: factura.tipo,
       categoria: factura.categoria,
+      total: factura.total,
+      fechaFactura: factura.fechaFactura,
+      formaPago: factura.formaPago,
       enlaceFoto: factura.enlaceFoto,
       url: resolverEnlaceFoto(factura.enlaceFoto),
       titulo: factura.numeroFactura ? `Factura ${factura.numeroFactura}` : `Factura #${factura.id}`,
@@ -687,6 +771,42 @@ export default function Facturas() {
       categoria = seleccion.value;
     }
 
+    let total = String(fotoVista.total ?? "");
+    if (!esMontoFacturaValido(total)) {
+      const seleccion = await Swal.fire({
+        title: "Ingresa el total",
+        text: "Es obligatorio para guardar la foto girada.",
+        input: "text",
+        inputPlaceholder: "0.00",
+        inputAttributes: { inputmode: "decimal", maxlength: "15" },
+        showCancelButton: true,
+        confirmButtonText: "Continuar",
+        cancelButtonText: "Cancelar",
+        inputValidator: (value) => esMontoFacturaValido(normalizarEntradaMonto(value))
+          ? undefined
+          : "Ingresa solo numeros con maximo dos decimales.",
+      });
+      if (!seleccion.isConfirmed) return;
+      total = normalizarEntradaMonto(seleccion.value);
+    }
+
+    let formaPago = FORMAS_PAGO_FOTO.includes(fotoVista.formaPago) ? fotoVista.formaPago : "";
+    if (!formaPago) {
+      const seleccion = await Swal.fire({
+        title: "Selecciona la forma de pago",
+        text: "Es obligatoria para guardar la foto girada.",
+        input: "select",
+        inputOptions: Object.fromEntries(FORMAS_PAGO_FOTO.map((value) => [value, value])),
+        inputPlaceholder: "Selecciona una forma de pago",
+        showCancelButton: true,
+        confirmButtonText: "Continuar",
+        cancelButtonText: "Cancelar",
+        inputValidator: (value) => value ? undefined : "Selecciona la forma de pago.",
+      });
+      if (!seleccion.isConfirmed) return;
+      formaPago = seleccion.value;
+    }
+
     setGuardandoRotacion(true);
     try {
       let imagenBlob;
@@ -716,16 +836,7 @@ export default function Facturas() {
         `factura-${fotoVista.id}-girada.webp`,
         { type: "image/webp" },
       );
-      const archivoOptimizado = await imageCompression(archivoGirado, {
-        maxSizeMB: 0.55,
-        useWebWorker: true,
-        initialQuality: 0.9,
-        fileType: "image/webp",
-        alwaysKeepResolution: true,
-      });
-      if (archivoOptimizado.size > MAX_PROCESSED_IMAGE_BYTES) {
-        throw new Error("No se pudo reducir la imagen girada por debajo de 600 KB.");
-      }
+      const archivoOptimizado = await optimizarImagenFactura(archivoGirado);
 
       const formData = new FormData();
       formData.append("foto", new File(
@@ -735,6 +846,9 @@ export default function Facturas() {
       ));
       formData.append("tipo", tipoDocumento);
       formData.append("categoria", categoria);
+      formData.append("total", total);
+      formData.append("fechaFactura", fotoVista.fechaFactura || fechaActual());
+      formData.append("formaPago", formaPago);
       const { data } = await api.post(`${API_BASE}/${fotoVista.id}/foto`, formData, {
         headers: { "Content-Type": "multipart/form-data" },
       });
@@ -745,6 +859,9 @@ export default function Facturas() {
         ...actual,
         tipo: data.factura.tipo,
         categoria: data.factura.categoria,
+        total: data.factura.total,
+        fechaFactura: data.factura.fechaFactura,
+        formaPago: data.factura.formaPago,
         enlaceFoto: data.factura.enlaceFoto,
         url: resolverEnlaceFoto(data.factura.enlaceFoto),
       }));
@@ -770,6 +887,9 @@ export default function Facturas() {
     setFotoArchivo(null);
     setTipoDocumentoFoto("");
     setCategoriaFoto("");
+    setTotalFoto("");
+    setFechaFoto(fechaActual());
+    setFormaPagoFoto("");
   };
 
   const recibirImagenPegada = (event) => {
@@ -791,27 +911,19 @@ export default function Facturas() {
 
   const abrirEdicion = (factura) => {
     setFacturaEditando(factura);
-    setEdicion({
-      fechaFactura: factura.fechaFactura || "",
-      proveedor: factura.proveedor || "",
-      identificacionProveedor: factura.identificacionProveedor || "",
-      numeroFactura: factura.numeroFactura || "",
-      subtotal: factura.subtotal ?? "",
-      iva: factura.iva ?? "",
-      total: factura.total ?? "",
-      formaPago: factura.formaPago || "",
-      estado: factura.estado || "",
-      observaciones: factura.observaciones || "",
-      tipo: factura.tipo || "",
-      departamento: factura.departamento || "LOGISTICA",
-      categoria: factura.categoria || "",
-    });
+    setEdicion(crearEdicionDesdeFactura(factura));
+    setNombreJsonEdicion("");
+    setModoJsonEdicion("archivo");
+    setContenidoJsonEdicion("");
   };
 
   const cerrarEdicion = () => {
-    if (guardandoEdicion) return;
+    if (guardandoEdicion || subiendoJsonEdicion) return;
     setFacturaEditando(null);
     setEdicion(edicionInicial);
+    setNombreJsonEdicion("");
+    setModoJsonEdicion("archivo");
+    setContenidoJsonEdicion("");
   };
 
   const actualizarCampoEdicion = (campo, value) => {
@@ -820,7 +932,7 @@ export default function Facturas() {
 
   const guardarEdicion = async (event) => {
     event.preventDefault();
-    if (!facturaEditando || guardandoEdicion) return;
+    if (!facturaEditando || guardandoEdicion || subiendoJsonEdicion) return;
 
     setGuardandoEdicion(true);
     try {
@@ -840,6 +952,65 @@ export default function Facturas() {
     } finally {
       setGuardandoEdicion(false);
     }
+  };
+
+  const actualizarDesdeArchivoJson = async (file) => {
+    if (!file || !facturaEditando || subiendoJsonEdicion) return;
+
+    setSubiendoJsonEdicion(true);
+    setNombreJsonEdicion(file.name);
+    try {
+      const formData = new FormData();
+      formData.append("archivo", file);
+      const { data } = await api.patch(
+        `${API_BASE}/${facturaEditando.id}/carga-json`,
+        formData,
+        { headers: { "Content-Type": "multipart/form-data" } },
+      );
+      setFacturaEditando(data.factura);
+      setEdicion(crearEdicionDesdeFactura(data.factura));
+      setContenidoJsonEdicion("");
+      await cargar({ page: paginacion.page, silent: true });
+      await Swal.fire({
+        title: "JSON cargado",
+        text: data.message,
+        icon: "success",
+        timer: 1800,
+        showConfirmButton: false,
+      });
+    } catch (error) {
+      setNombreJsonEdicion("");
+      await Swal.fire("No se pudo actualizar desde el JSON", mensajeError(error), "error");
+    } finally {
+      setSubiendoJsonEdicion(false);
+    }
+  };
+
+  const subirJsonEdicion = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    await actualizarDesdeArchivoJson(file);
+  };
+
+  const procesarJsonPegadoEdicion = async () => {
+    const contenido = contenidoJsonEdicion.trim();
+    if (!contenido || subiendoJsonEdicion) return;
+    try {
+      JSON.parse(contenido);
+    } catch {
+      await Swal.fire(
+        "JSON inválido",
+        "Corrige la estructura del contenido pegado antes de procesarlo.",
+        "error",
+      );
+      return;
+    }
+
+    await actualizarDesdeArchivoJson(new File(
+      [contenido],
+      "contenido-pegado.json",
+      { type: "application/json" },
+    ));
   };
 
   const eliminarRegistro = async (factura) => {
@@ -935,7 +1106,7 @@ export default function Facturas() {
         </section>
 
         <section className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
-          <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-7">
+          <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-5">
             <label className="relative">
               <Search size={15} className="absolute left-3 top-2.5 text-slate-400" />
               <input
@@ -961,12 +1132,18 @@ export default function Facturas() {
               <option value="">Todos los departamentos</option>
               {catalogos.departamentos.map((value) => <option key={value}>{value}</option>)}
             </select>
+            <select value={filtros.cargadoPorId} onChange={(event) => setFiltros((current) => ({ ...current, cargadoPorId: event.target.value }))} className="h-9 rounded-md border border-slate-300 px-2 text-xs">
+              <option value="">Todos los usuarios</option>
+              {catalogos.usuariosCarga.map((usuario) => (
+                <option key={usuario.id} value={usuario.id}>{usuario.nombre || usuario.usuario}</option>
+              ))}
+            </select>
             <label className="grid gap-1">
-              <input type="date" aria-label="Factura desde" value={filtros.fechaInicio} onChange={(event) => setFiltros((current) => ({ ...current, fechaInicio: event.target.value }))} className="h-9 rounded-md border border-slate-300 px-2 text-xs" />
+              <input type="date" aria-label="Factura desde" value={filtros.fechaInicio} max={filtros.fechaFin || undefined} onChange={(event) => setFiltros((current) => ({ ...current, fechaInicio: event.target.value }))} className="h-9 rounded-md border border-slate-300 px-2 text-xs" />
               <span className="px-1 text-[10px] font-semibold text-slate-500">Factura desde</span>
             </label>
             <label className="grid gap-1">
-              <input type="date" aria-label="Factura hasta" value={filtros.fechaFin} onChange={(event) => setFiltros((current) => ({ ...current, fechaFin: event.target.value }))} className="h-9 rounded-md border border-slate-300 px-2 text-xs" />
+              <input type="date" aria-label="Factura hasta" value={filtros.fechaFin} min={filtros.fechaInicio || undefined} onChange={(event) => setFiltros((current) => ({ ...current, fechaFin: event.target.value }))} className="h-9 rounded-md border border-slate-300 px-2 text-xs" />
               <span className="px-1 text-[10px] font-semibold text-slate-500">Factura hasta</span>
             </label>
           </div>
@@ -1091,7 +1268,7 @@ export default function Facturas() {
             </div>
           )}
         </section>
-        </> : <DashboardFacturas />}
+        </> : <DashboardFacturas catalogos={catalogos} />}
       </div>
 
       {modalCarga && (
@@ -1256,6 +1433,62 @@ export default function Facturas() {
                 </select>
               </div>
 
+              <div>
+                <label htmlFor="forma-pago-foto" className="mb-1.5 block text-xs font-bold text-slate-800">
+                  Forma de pago <span className="text-red-600">*</span>
+                </label>
+                <select
+                  id="forma-pago-foto"
+                  value={formaPagoFoto}
+                  disabled={fotoSubiendoId !== null}
+                  onChange={(event) => setFormaPagoFoto(event.target.value)}
+                  className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-100 disabled:bg-slate-100"
+                  required
+                >
+                  <option value="">Selecciona una forma de pago</option>
+                  {FORMAS_PAGO_FOTO.map((value) => <option key={value} value={value}>{value}</option>)}
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor="fecha-factura-foto" className="mb-1.5 block text-xs font-bold text-slate-800">
+                  Fecha de factura <span className="text-red-600">*</span>
+                </label>
+                <input
+                  id="fecha-factura-foto"
+                  type="date"
+                  value={fechaFoto}
+                  disabled={fotoSubiendoId !== null}
+                  onChange={(event) => setFechaFoto(event.target.value)}
+                  className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-100 disabled:bg-slate-100"
+                  required
+                />
+                <p className="mt-1 text-[11px] text-slate-500">Puedes cambiarla antes de guardar la foto.</p>
+              </div>
+
+              <div>
+                <label htmlFor="total-factura-foto" className="mb-1.5 block text-xs font-bold text-slate-800">
+                  Total <span className="text-red-600">*</span>
+                </label>
+                <div className="relative">
+                  <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-sm font-bold text-slate-500">$</span>
+                  <input
+                    id="total-factura-foto"
+                    type="text"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    maxLength={15}
+                    value={totalFoto}
+                    disabled={fotoSubiendoId !== null}
+                    onChange={(event) => setTotalFoto(normalizarEntradaMonto(event.target.value))}
+                    placeholder="0.00"
+                    className="h-10 w-full rounded-md border border-slate-300 bg-white pl-8 pr-3 text-sm text-slate-900 outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-100 disabled:bg-slate-100"
+                    required
+                  />
+                </div>
+                <p className="mt-1 text-[11px] text-slate-500">Solo números y máximo dos decimales.</p>
+              </div>
+
               <div className="grid grid-cols-2 rounded-lg bg-slate-100 p-1 text-xs font-semibold">
                 <button type="button" onClick={() => { setModoFoto("archivo"); setFotoArchivo(null); }} className={`inline-flex items-center justify-center gap-2 rounded-md px-3 py-2 ${modoFoto === "archivo" ? "bg-white text-teal-700 shadow-sm" : "text-slate-600"}`}>
                   <ImageUp size={14} /> Subir foto
@@ -1296,7 +1529,7 @@ export default function Facturas() {
               )}
 
               <p className="text-[11px] leading-5 text-slate-500">
-                Se conserva la resolución original. Antes de almacenarse, la imagen se comprime y convierte a WebP (máximo 600 KB).
+                Antes de almacenarse, la imagen ajusta su resolución, se comprime y convierte a WebP (máximo 600 KB).
               </p>
             </div>
 
@@ -1304,12 +1537,12 @@ export default function Facturas() {
               <button type="button" disabled={fotoSubiendoId !== null} onClick={cerrarFoto} className="h-9 rounded-md border border-slate-300 px-3 text-xs font-semibold disabled:opacity-50">Cancelar</button>
               <button
                 type="button"
-                disabled={!fotoArchivo || !tipoDocumentoFoto || !categoriaFoto || fotoSubiendoId !== null}
+                disabled={!fotoArchivo || !tipoDocumentoFoto || !categoriaFoto || !fechaFoto || !formaPagoFoto || !esMontoFacturaValido(totalFoto) || fotoSubiendoId !== null}
                 onClick={() => cargarFotoFactura(fotoFactura.id, fotoArchivo)}
                 className="inline-flex h-9 items-center gap-2 rounded-md bg-teal-700 px-3 text-xs font-semibold text-white disabled:opacity-50"
               >
                 {fotoSubiendoId !== null ? <RefreshCw size={15} className="animate-spin" /> : <Save size={15} />}
-                {fotoSubiendoId !== null ? "Optimizando..." : tipoDocumentoFoto && categoriaFoto ? "Guardar foto" : "Completa tipo y categoría"}
+                {fotoSubiendoId !== null ? "Optimizando..." : tipoDocumentoFoto && categoriaFoto && fechaFoto && formaPagoFoto && esMontoFacturaValido(totalFoto) ? "Guardar foto" : "Completa todos los campos"}
               </button>
             </div>
           </div>
@@ -1340,7 +1573,7 @@ export default function Facturas() {
               </div>
               <button
                 type="button"
-                disabled={guardandoEdicion}
+                disabled={guardandoEdicion || subiendoJsonEdicion}
                 onClick={cerrarEdicion}
                 aria-label="Cerrar edición"
                 className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50"
@@ -1350,6 +1583,66 @@ export default function Facturas() {
             </div>
 
             <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">
+              <div className="mb-4 rounded-lg border border-teal-200 bg-teal-50 p-3">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div>
+                    <p className="flex items-center gap-2 text-xs font-bold text-teal-900">
+                      <FileJson size={16} /> Actualizar desde JSON
+                    </p>
+                    <p className="mt-1 text-[11px] text-teal-800">
+                      Sube un archivo o pega un JSON con una sola factura. Se conservan la foto y los campos que no estén incluidos.
+                    </p>
+                    {nombreJsonEdicion && (
+                      <p className="mt-1 text-[10px] font-semibold text-teal-700">Archivo: {nombreJsonEdicion}</p>
+                    )}
+                  </div>
+                  <div className="flex shrink-0 gap-2">
+                    <label className={`inline-flex h-9 items-center justify-center gap-2 rounded-md px-3 text-xs font-semibold ${modoJsonEdicion === "archivo" ? "bg-teal-700 text-white" : "border border-teal-300 bg-white text-teal-800"} ${guardandoEdicion || subiendoJsonEdicion ? "cursor-wait opacity-60" : "cursor-pointer hover:bg-teal-800 hover:text-white"}`}>
+                      {subiendoJsonEdicion && modoJsonEdicion === "archivo" ? <RefreshCw size={15} className="animate-spin" /> : <Upload size={15} />}
+                      Subir JSON
+                      <input
+                        type="file"
+                        accept="application/json,.json"
+                        disabled={guardandoEdicion || subiendoJsonEdicion}
+                        onClick={() => setModoJsonEdicion("archivo")}
+                        onChange={subirJsonEdicion}
+                        className="hidden"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      disabled={guardandoEdicion || subiendoJsonEdicion}
+                      onClick={() => setModoJsonEdicion("pegar")}
+                      className={`inline-flex h-9 items-center justify-center gap-2 rounded-md px-3 text-xs font-semibold disabled:opacity-60 ${modoJsonEdicion === "pegar" ? "bg-teal-700 text-white" : "border border-teal-300 bg-white text-teal-800 hover:bg-teal-100"}`}
+                    >
+                      <ClipboardPaste size={15} /> Pegar JSON
+                    </button>
+                  </div>
+                </div>
+                {modoJsonEdicion === "pegar" && (
+                  <div className="mt-3 space-y-2 border-t border-teal-200 pt-3">
+                    <textarea
+                      rows={6}
+                      value={contenidoJsonEdicion}
+                      disabled={guardandoEdicion || subiendoJsonEdicion}
+                      onChange={(event) => setContenidoJsonEdicion(event.target.value)}
+                      placeholder={'Pega aquí el JSON, por ejemplo: {"numeroFactura":"001-001-0001","total":25.50}'}
+                      className="w-full resize-y rounded-md border border-teal-300 bg-white px-3 py-2 font-mono text-xs text-slate-800 outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-100 disabled:bg-slate-100"
+                    />
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        disabled={!contenidoJsonEdicion.trim() || guardandoEdicion || subiendoJsonEdicion}
+                        onClick={procesarJsonPegadoEdicion}
+                        className="inline-flex h-9 items-center gap-2 rounded-md bg-teal-700 px-3 text-xs font-semibold text-white hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {subiendoJsonEdicion ? <RefreshCw size={15} className="animate-spin" /> : <FileJson size={15} />}
+                        {subiendoJsonEdicion ? "Procesando..." : "Procesar JSON pegado"}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="grid gap-1.5 text-xs font-semibold text-slate-700">
                   Fecha de factura
@@ -1505,7 +1798,7 @@ export default function Facturas() {
             <div className="flex justify-end gap-2 border-t border-slate-200 px-4 py-3 sm:px-5">
               <button
                 type="button"
-                disabled={guardandoEdicion}
+                disabled={guardandoEdicion || subiendoJsonEdicion}
                 onClick={cerrarEdicion}
                 className="h-9 rounded-md border border-slate-300 px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
               >
@@ -1513,7 +1806,7 @@ export default function Facturas() {
               </button>
               <button
                 type="submit"
-                disabled={guardandoEdicion}
+                disabled={guardandoEdicion || subiendoJsonEdicion}
                 className="inline-flex h-9 items-center gap-2 rounded-md bg-teal-700 px-4 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50"
               >
                 {guardandoEdicion ? <RefreshCw size={15} className="animate-spin" /> : <Save size={15} />}
