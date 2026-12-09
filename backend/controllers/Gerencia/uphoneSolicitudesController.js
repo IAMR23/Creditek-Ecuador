@@ -138,7 +138,7 @@ const guardarConfiguracionUsuario = async (req, res) => {
     });
     return res.json({
       ok: true,
-      message: normalizacion.usuarioRve
+      message: normalizacion.usuarioId || normalizacion.usuarioRve
         ? `La clave ${normalizacion.usuarioUphone} fue relacionada correctamente.`
         : `La clave ${normalizacion.usuarioUphone} quedó sin usuario relacionado.`,
       normalizacion,

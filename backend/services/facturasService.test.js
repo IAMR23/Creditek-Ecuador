@@ -235,6 +235,7 @@ describe("facturasService", () => {
     ["Gasolina", "GASOLINA"],
     ["comida", "COMIDA"],
     ["Mantenimiento y repuestos", "MANTENIMIENTO_REPUESTOS"],
+    ["Papelería", "PAPELERIA"],
   ])("normaliza la categoria de factura: %s", (entrada, esperado) => {
     expect(normalizarCategoriaFactura(entrada)).toBe(esperado);
   });
@@ -602,10 +603,13 @@ describe("facturasService", () => {
     })).rejects.toThrow(/exactamente una factura/);
   });
 
-  test("marca una foto como revisada sin impedir volver a consultarla", async () => {
+  test("alterna una foto entre revisada y pendiente sin impedir volver a consultarla", async () => {
     const factura = {
       id: 7,
       enlaceFoto: "/uploads/facturas/factura.webp",
+      revisada: false,
+      revisadaAt: null,
+      revisadaPorId: null,
       update: jest.fn(async function update(datos) {
         Object.assign(this, datos);
       }),
@@ -620,6 +624,14 @@ describe("facturasService", () => {
     expect(resultado).toMatchObject({ revisada: true, revisadaPorId: 3 });
     expect(resultado.revisadaAt).toBeInstanceOf(Date);
     expect(factura.enlaceFoto).toBe("/uploads/facturas/factura.webp");
+
+    const pendiente = await marcarRevisada({ id: 7, userId: 3 });
+
+    expect(pendiente).toMatchObject({
+      revisada: false,
+      revisadaAt: null,
+      revisadaPorId: null,
+    });
   });
 
   test("filtra facturas por departamento", () => {

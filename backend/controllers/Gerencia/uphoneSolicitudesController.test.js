@@ -45,7 +45,7 @@ describe("uphoneSolicitudesController", () => {
     });
     configuracionService.guardarConfiguracion.mockResolvedValue({
       usuarioUphone: "PABLO2027",
-      usuarioRve: { id: 44, nombre: "Raúl" },
+      usuarioId: 44,
     });
   });
 
@@ -147,7 +147,10 @@ describe("uphoneSolicitudesController", () => {
       usuarioId: 44,
       agenciaUphone: "CHILLOGALLO",
     });
-    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ ok: true }));
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
+      ok: true,
+      message: "La clave PABLO2027 fue relacionada correctamente.",
+    }));
   });
 
 });

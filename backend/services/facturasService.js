@@ -28,6 +28,7 @@ const CATEGORIAS_FACTURA = [
   "GASOLINA",
   "COMIDA",
   "MANTENIMIENTO_REPUESTOS",
+  "PAPELERIA",
 ];
 const CATEGORIAS_FACTURA_POR_CLAVE = {
   indrive: "INDRIVE",
@@ -38,6 +39,7 @@ const CATEGORIAS_FACTURA_POR_CLAVE = {
   comida: "COMIDA",
   mantenimientoyrepuestos: "MANTENIMIENTO_REPUESTOS",
   mantenimientorepuestos: "MANTENIMIENTO_REPUESTOS",
+  papeleria: "PAPELERIA",
 };
 const FACTURAS_UPLOAD_DIR = path.resolve(__dirname, "..", "uploads", "facturas");
 const FACTURA_IMAGE_EXTENSIONS = {
@@ -111,7 +113,7 @@ const normalizarCategoriaFactura = (value) => {
     CATEGORIAS_FACTURA.find((item) => normalizarClave(item) === clave);
   if (!categoria) {
     throw crearError(
-      "Selecciona una categoria: Indrive, Envio de mercaderia, Peaje, Gasolina, Comida o Mantenimiento y repuestos",
+      "Selecciona una categoria: Indrive, Envio de mercaderia, Peaje, Gasolina, Comida, Mantenimiento y repuestos o Papeleria",
     );
   }
   return categoria;
@@ -631,10 +633,11 @@ const marcarRevisada = async ({ id, userId }) => {
   if (!factura) throw crearError("Factura no encontrada", 404);
   if (!factura.enlaceFoto) throw crearError("La factura no tiene una foto para revisar");
 
+  const revisada = !factura.revisada;
   await factura.update({
-    revisada: true,
-    revisadaAt: new Date(),
-    revisadaPorId: Number(userId) || null,
+    revisada,
+    revisadaAt: revisada ? new Date() : null,
+    revisadaPorId: revisada ? Number(userId) || null : null,
   });
   return serializar(factura);
 };

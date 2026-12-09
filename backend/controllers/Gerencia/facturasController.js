@@ -82,7 +82,13 @@ const marcarRevisada = async (req, res) => {
       id: req.params.id,
       userId: req.user.id,
     });
-    return res.json({ ok: true, message: "Foto marcada como revisada.", factura });
+    return res.json({
+      ok: true,
+      message: factura.revisada
+        ? "Foto marcada como revisada."
+        : "Foto marcada como pendiente.",
+      factura,
+    });
   } catch (error) {
     return responderError(res, error);
   }

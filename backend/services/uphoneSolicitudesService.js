@@ -813,14 +813,14 @@ const FILTRO_CANAL_SQL = `
     OR (
       :canal = 'Piso'
       AND TRANSLATE(
-        UPPER(COALESCE(NULLIF(BTRIM(distribuidor), ''), BTRIM(matriz), '')),
+        UPPER(COALESCE(agencia_efectiva, '')),
         'ÁÉÍÓÚÜÑ', 'AEIOUUN'
       ) SIMILAR TO '%(MATRIZ|CAUPICHO|SANGOLQUI)%'
     )
     OR (
       :canal = 'Call Center'
       AND TRANSLATE(
-        UPPER(COALESCE(NULLIF(BTRIM(distribuidor), ''), BTRIM(matriz), '')),
+        UPPER(COALESCE(agencia_efectiva, '')),
         'ÁÉÍÓÚÜÑ', 'AEIOUUN'
       ) LIKE '%CHILLOGALLO%'
     )
@@ -841,7 +841,19 @@ const crearReemplazosDashboard = ({ desde, hasta, usuariosUphone, agencia, canal
 const obtenerResumenDashboard = async ({ desde, hasta, usuariosUphone, agencia, canal }) =>
   UphoneSolicitud.sequelize.query(
     `
-      ${SOLICITUDES_VIGENTES_CTE}, solicitudes_periodo AS (
+      ${SOLICITUDES_VIGENTES_CTE}, solicitudes_configuradas AS (
+        SELECT
+          s.*,
+          COALESCE(
+            NULLIF(BTRIM(asignacion_agencia."agenciaUphone"), ''),
+            NULLIF(BTRIM(s.distribuidor), ''),
+            NULLIF(BTRIM(s.matriz), '')
+          ) AS agencia_efectiva
+        FROM solicitudes_vigentes s
+        LEFT JOIN uphone_usuario_asignaciones asignacion_agencia
+          ON LOWER(BTRIM(asignacion_agencia."usuarioUphone"))
+            = LOWER(BTRIM(s.usuario))
+      ), solicitudes_periodo AS (
         SELECT
           *,
           contrato_aprobado
@@ -849,7 +861,7 @@ const obtenerResumenDashboard = async ({ desde, hasta, usuariosUphone, agencia, 
             AND UPPER(BTRIM("fechaContrato")) NOT IN (
               'NO APLICA', 'N/A', 'NA', 'S/N', 'SIN FECHA', 'PENDIENTE', '-'
             ) AS concretada
-        FROM solicitudes_vigentes
+        FROM solicitudes_configuradas
         WHERE "fechaSolicitud" BETWEEN :desde AND :hasta
           AND (
             :filtrarUsuarios = FALSE
@@ -857,21 +869,19 @@ const obtenerResumenDashboard = async ({ desde, hasta, usuariosUphone, agencia, 
           )
           AND (
             :agencia IS NULL
-            OR LOWER(
-              COALESCE(NULLIF(BTRIM(distribuidor), ''), BTRIM(matriz))
-            ) = LOWER(:agencia)
+            OR LOWER(agencia_efectiva) = LOWER(:agencia)
           )
           ${FILTRO_CANAL_SQL}
       )
       SELECT
-        distribuidor,
-        matriz,
+        agencia_efectiva AS distribuidor,
+        NULL::text AS matriz,
         estado,
         "estadoContrato",
         COUNT(*)::integer AS cantidad,
         COUNT(*) FILTER (WHERE concretada)::integer AS concretadas
       FROM solicitudes_periodo
-      GROUP BY distribuidor, matriz, estado, "estadoContrato"
+      GROUP BY agencia_efectiva, estado, "estadoContrato"
     `,
     {
       replacements: crearReemplazosDashboard({
@@ -957,7 +967,19 @@ const obtenerVentasRvePorAgencia = async ({
 const obtenerClientesPorVendedor = async ({ desde, hasta, usuariosUphone, agencia, canal }) =>
   UphoneSolicitud.sequelize.query(
     `
-      ${SOLICITUDES_VIGENTES_CTE}, solicitudes_periodo AS (
+      ${SOLICITUDES_VIGENTES_CTE}, solicitudes_configuradas AS (
+        SELECT
+          s.*,
+          COALESCE(
+            NULLIF(BTRIM(asignacion_agencia."agenciaUphone"), ''),
+            NULLIF(BTRIM(s.distribuidor), ''),
+            NULLIF(BTRIM(s.matriz), '')
+          ) AS agencia_efectiva
+        FROM solicitudes_vigentes s
+        LEFT JOIN uphone_usuario_asignaciones asignacion_agencia
+          ON LOWER(BTRIM(asignacion_agencia."usuarioUphone"))
+            = LOWER(BTRIM(s.usuario))
+      ), solicitudes_periodo AS (
         SELECT
           id,
           "fechaSolicitud",
@@ -985,7 +1007,7 @@ const obtenerClientesPorVendedor = async ({ desde, hasta, usuariosUphone, agenci
             ELSE FALSE
           END AS concretada,
           cliente_clave
-        FROM solicitudes_vigentes
+        FROM solicitudes_configuradas
         WHERE "fechaSolicitud" BETWEEN :desde AND :hasta
           AND (
             :filtrarUsuarios = FALSE
@@ -993,9 +1015,7 @@ const obtenerClientesPorVendedor = async ({ desde, hasta, usuariosUphone, agenci
           )
           AND (
             :agencia IS NULL
-            OR LOWER(
-              COALESCE(NULLIF(BTRIM(distribuidor), ''), BTRIM(matriz))
-            ) = LOWER(:agencia)
+            OR LOWER(agencia_efectiva) = LOWER(:agencia)
           )
           ${FILTRO_CANAL_SQL}
       ), clientes_priorizados AS (
@@ -1119,13 +1139,21 @@ const obtenerResumenTelefonos099999 = async ({
   canal,
 }) => UphoneSolicitud.sequelize.query(
   `
-    ${SOLICITUDES_VIGENTES_CTE}, solicitudes_periodo AS (
+    ${SOLICITUDES_VIGENTES_CTE}, solicitudes_configuradas AS (
       SELECT
+        s.*,
         COALESCE(
-          NULLIF(BTRIM(distribuidor), ''),
-          NULLIF(BTRIM(matriz), ''),
-          'SIN AGENCIA'
-        ) AS agencia,
+          NULLIF(BTRIM(asignacion_agencia."agenciaUphone"), ''),
+          NULLIF(BTRIM(s.distribuidor), ''),
+          NULLIF(BTRIM(s.matriz), '')
+        ) AS agencia_efectiva
+      FROM solicitudes_vigentes s
+      LEFT JOIN uphone_usuario_asignaciones asignacion_agencia
+        ON LOWER(BTRIM(asignacion_agencia."usuarioUphone"))
+          = LOWER(BTRIM(s.usuario))
+    ), solicitudes_periodo AS (
+      SELECT
+        COALESCE(agencia_efectiva, 'SIN AGENCIA') AS agencia,
         UPPER(NULLIF(BTRIM(usuario), '')) AS usuario_uphone_clave,
         vendedor,
         REGEXP_REPLACE(
@@ -1134,7 +1162,7 @@ const obtenerResumenTelefonos099999 = async ({
           '',
           'g'
         ) LIKE '099999%' AS telefono_099999
-      FROM solicitudes_vigentes
+      FROM solicitudes_configuradas
       WHERE "fechaSolicitud" BETWEEN :desde AND :hasta
         AND (
           :filtrarUsuarios = FALSE
@@ -1142,9 +1170,7 @@ const obtenerResumenTelefonos099999 = async ({
         )
         AND (
           :agencia IS NULL
-          OR LOWER(
-            COALESCE(NULLIF(BTRIM(distribuidor), ''), BTRIM(matriz))
-          ) = LOWER(:agencia)
+          OR LOWER(agencia_efectiva) = LOWER(:agencia)
         )
         ${FILTRO_CANAL_SQL}
     ), solicitudes_normalizadas AS (
@@ -1252,16 +1278,21 @@ const crearCatalogoUsuariosUphone = (rows = []) => rows.map((row) => ({
 const obtenerAgenciasUphone = async () =>
   UphoneSolicitud.sequelize.query(
     `
-      SELECT DISTINCT
-        COALESCE(
-          NULLIF(BTRIM(distribuidor), ''),
-          NULLIF(BTRIM(matriz), '')
-        ) AS agencia
-      FROM uphone_solicitudes
-      WHERE COALESCE(
-        NULLIF(BTRIM(distribuidor), ''),
-        NULLIF(BTRIM(matriz), '')
-      ) IS NOT NULL
+      WITH solicitudes_configuradas AS (
+        SELECT
+          COALESCE(
+            NULLIF(BTRIM(asignacion_agencia."agenciaUphone"), ''),
+            NULLIF(BTRIM(s.distribuidor), ''),
+            NULLIF(BTRIM(s.matriz), '')
+          ) AS agencia
+        FROM uphone_solicitudes s
+        LEFT JOIN uphone_usuario_asignaciones asignacion_agencia
+          ON LOWER(BTRIM(asignacion_agencia."usuarioUphone"))
+            = LOWER(BTRIM(s.usuario))
+      )
+      SELECT DISTINCT agencia
+      FROM solicitudes_configuradas
+      WHERE agencia IS NOT NULL
       ORDER BY agencia ASC
     `,
     { type: QueryTypes.SELECT },

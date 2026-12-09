@@ -679,10 +679,16 @@ describe("uphoneSolicitudesService.listar", () => {
 
     const [dashboardSql, dashboardOptions] = UphoneSolicitud.sequelize.query.mock.calls[0];
     expect(dashboardSql).toContain("FROM solicitudes_vigentes");
+    expect(dashboardSql).toContain('asignacion_agencia."agenciaUphone"');
+    expect(dashboardSql).toContain("AS agencia_efectiva");
+    expect(dashboardSql).toContain("LOWER(agencia_efectiva) = LOWER(:agencia)");
+    expect(dashboardSql).toContain("agencia_efectiva AS distribuidor");
     expect(dashboardSql).toContain("= 'CONTRATO_APROBADO'");
     expect(dashboardSql).toMatch(/PARTITION BY cliente_clave\s*\)/);
     expect(dashboardSql).toContain("AS concretadas");
     const [vendedoresSql, vendedoresOptions] = UphoneSolicitud.sequelize.query.mock.calls[1];
+    expect(vendedoresSql).toContain('asignacion_agencia."agenciaUphone"');
+    expect(vendedoresSql).toContain("FROM solicitudes_configuradas");
     expect(vendedoresSql).toContain('LOWER(BTRIM(u."usuarioUphone"))');
     expect(vendedoresSql).toMatch(
       /PARTITION BY\s+cliente_clave,\s+\("fechaSolicitud"/,
@@ -704,6 +710,7 @@ describe("uphoneSolicitudesService.listar", () => {
     expect(vendedoresOptions.replacements).toEqual(dashboardOptions.replacements);
     const [telefonosSql, telefonosOptions] = UphoneSolicitud.sequelize.query.mock.calls[2];
     expect(telefonosSql).toContain("LIKE '099999%'");
+    expect(telefonosSql).toContain("COALESCE(agencia_efectiva, 'SIN AGENCIA')");
     expect(telefonosSql).toContain('LOWER(BTRIM(u."usuarioUphone"))');
     expect(telefonosOptions.replacements).toEqual(dashboardOptions.replacements);
     const [ventasSql, ventasOptions] = UphoneSolicitud.sequelize.query.mock.calls[3];
@@ -718,6 +725,9 @@ describe("uphoneSolicitudesService.listar", () => {
       agenciaRve: "Nueva Aurora",
       canal: "Piso",
     });
+    const [agenciasSql] = UphoneSolicitud.sequelize.query.mock.calls[5];
+    expect(agenciasSql).toContain('asignacion_agencia."agenciaUphone"');
+    expect(agenciasSql).toContain("FROM solicitudes_configuradas");
     expect(response.dashboard).toMatchObject({
       totalSolicitudes: 2,
       totalAprobadas: 2,

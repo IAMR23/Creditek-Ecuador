@@ -1370,6 +1370,7 @@ export default function SolicitudesUphone() {
           <NormalizacionUsuariosUphone
             endpoint="/api/uphone/solicitudes/configuracion/usuarios"
             embebido
+            onConfiguracionGuardada={() => loadData({ silent: true })}
           />
         )}
       </div>

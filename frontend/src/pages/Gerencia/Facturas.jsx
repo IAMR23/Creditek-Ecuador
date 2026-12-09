@@ -48,6 +48,7 @@ const CATEGORIAS_FACTURA = [
   ["GASOLINA", "Gasolina"],
   ["COMIDA", "Comida"],
   ["MANTENIMIENTO_REPUESTOS", "Mantenimiento y repuestos"],
+  ["PAPELERIA", "Papelería"],
 ];
 const ETIQUETAS_CATEGORIA = Object.fromEntries(CATEGORIAS_FACTURA);
 const crearFiltrosIniciales = () => ({
@@ -710,13 +711,12 @@ export default function Facturas() {
       url: resolverEnlaceFoto(factura.enlaceFoto),
       titulo: factura.numeroFactura ? `Factura ${factura.numeroFactura}` : `Factura #${factura.id}`,
     });
-    if (factura.revisada) return;
     try {
       const { data } = await api.patch(`${API_BASE}/${factura.id}/revisada`);
       setFacturas((current) => current.map((item) =>
         item.id === factura.id ? { ...item, ...data.factura } : item));
     } catch (error) {
-      await Swal.fire("No se pudo marcar como revisada", mensajeError(error), "warning");
+      await Swal.fire("No se pudo cambiar el estado de revisión", mensajeError(error), "warning");
     }
   };
 

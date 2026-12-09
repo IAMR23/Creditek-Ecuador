@@ -36,6 +36,7 @@ const obtenerCanal = (agencia) => agencia === "CHILLOGALLO" ? "Call Center" : "P
 export default function NormalizacionUsuariosUphone({
   endpoint = ENDPOINT,
   embebido = false,
+  onConfiguracionGuardada,
 }) {
   const [normalizaciones, setNormalizaciones] = useState([]);
   const [usuarios, setUsuarios] = useState([]);
@@ -133,7 +134,10 @@ export default function NormalizacionUsuariosUphone({
     const agenciaUphone = agenciasSeleccionadas[fila.usuarioUphone] || "";
     const usuarioId = valorSeleccionado ? Number(valorSeleccionado) : null;
     const idActual = fila.usuarioRve?.id || null;
-    if (usuarioId === idActual) return;
+    const agenciaActual = fila.agenciaUphone
+      || obtenerAgenciaUsuarioUphone(fila.usuarioUphone)
+      || "";
+    if (usuarioId === idActual && agenciaUphone === agenciaActual) return;
 
     const usuarioDestino = usuarios.find((usuario) => usuario.id === usuarioId);
     const impactos = [];
@@ -146,6 +150,11 @@ export default function NormalizacionUsuariosUphone({
     ) {
       impactos.push(
         `${usuarioDestino.nombre} dejará sin asignar su clave ${usuarioDestino.usuarioUphone}.`,
+      );
+    }
+    if (agenciaUphone !== agenciaActual) {
+      impactos.push(
+        `${fila.usuarioUphone} cambiará de ${agenciaActual || "sin agencia"} a ${agenciaUphone}.`,
       );
     }
 
@@ -180,6 +189,7 @@ export default function NormalizacionUsuariosUphone({
         },
       );
       await cargar();
+      await onConfiguracionGuardada?.();
       Swal.fire({
         title: "Guardado",
         text: data.message,
