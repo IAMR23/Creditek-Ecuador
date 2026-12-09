@@ -8,7 +8,7 @@ const INTERVIEW_MESSAGE =
   `¡Hola! 👋
 Te saluda Alanis del Departamento de Reclutamiento y Selección CREDITEK.
 
-Te comento que hemos revisado tu información y tu perfil nos resulta interesante. Por ello, queremos invitarte a una entrevista.
+Te comento que hemos revisado tu información y tu perfil nos resulta interesante. Por ello, queremos invitarte a una entrevista virtual.
 Para ello por favor agenda tu entrevista en el siguiente enlace, en el horario que más se adapte a ti:
 
 
