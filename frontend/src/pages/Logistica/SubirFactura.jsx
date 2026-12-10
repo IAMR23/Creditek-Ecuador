@@ -16,6 +16,7 @@ const CATEGORIAS_FACTURA = [
   ["COMIDA", "Comida"],
   ["MANTENIMIENTO_REPUESTOS", "Mantenimiento y repuestos"],
   ["PAPELERIA", "Papelería"],
+  ["VARIOS", "Varios"],
 ];
 
 const mensajeError = (error) =>

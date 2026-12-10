@@ -29,6 +29,7 @@ const CATEGORIAS_FACTURA = [
   "COMIDA",
   "MANTENIMIENTO_REPUESTOS",
   "PAPELERIA",
+  "VARIOS",
 ];
 const CATEGORIAS_FACTURA_POR_CLAVE = {
   indrive: "INDRIVE",
@@ -40,6 +41,7 @@ const CATEGORIAS_FACTURA_POR_CLAVE = {
   mantenimientoyrepuestos: "MANTENIMIENTO_REPUESTOS",
   mantenimientorepuestos: "MANTENIMIENTO_REPUESTOS",
   papeleria: "PAPELERIA",
+  varios: "VARIOS",
 };
 const FACTURAS_UPLOAD_DIR = path.resolve(__dirname, "..", "uploads", "facturas");
 const FACTURA_IMAGE_EXTENSIONS = {
@@ -113,7 +115,7 @@ const normalizarCategoriaFactura = (value) => {
     CATEGORIAS_FACTURA.find((item) => normalizarClave(item) === clave);
   if (!categoria) {
     throw crearError(
-      "Selecciona una categoria: Indrive, Envio de mercaderia, Peaje, Gasolina, Comida, Mantenimiento y repuestos o Papeleria",
+      "Selecciona una categoria: Indrive, Envio de mercaderia, Peaje, Gasolina, Comida, Mantenimiento y repuestos, Papeleria o Varios",
     );
   }
   return categoria;

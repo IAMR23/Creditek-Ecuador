@@ -69,6 +69,7 @@ const FacturaRegistro = sequelize.define(
           "COMIDA",
           "MANTENIMIENTO_REPUESTOS",
           "PAPELERIA",
+          "VARIOS",
         ]],
       },
     },

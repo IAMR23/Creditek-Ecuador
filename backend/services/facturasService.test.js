@@ -236,6 +236,7 @@ describe("facturasService", () => {
     ["comida", "COMIDA"],
     ["Mantenimiento y repuestos", "MANTENIMIENTO_REPUESTOS"],
     ["Papelería", "PAPELERIA"],
+    ["Varios", "VARIOS"],
   ])("normaliza la categoria de factura: %s", (entrada, esperado) => {
     expect(normalizarCategoriaFactura(entrada)).toBe(esperado);
   });
