@@ -26,7 +26,9 @@ BEGIN
         'PEAJE',
         'GASOLINA',
         'COMIDA',
-        'MANTENIMIENTO_REPUESTOS'
+        'MANTENIMIENTO_REPUESTOS',
+        'PAPELERIA',
+        'VARIOS'
       ));
   END IF;
 END $$;

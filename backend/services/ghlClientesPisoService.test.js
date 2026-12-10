@@ -1,6 +1,6 @@
 jest.mock("../models/GhlClientesPisoConfiguracion", () => ({ findByPk: jest.fn() }));
-jest.mock("../models/GhlClientesPisoLote", () => ({}));
-jest.mock("../models/GhlClientesPisoDetalle", () => ({ findAndCountAll: jest.fn(), findOne: jest.fn() }));
+jest.mock("../models/GhlClientesPisoLote", () => ({ findOrCreate: jest.fn() }));
+jest.mock("../models/GhlClientesPisoDetalle", () => ({ create: jest.fn(), destroy: jest.fn(), findAndCountAll: jest.fn(), findOne: jest.fn() }));
 jest.mock("../models/GhlDifusionEjecucionDetalle", () => ({ findAll: jest.fn() }));
 jest.mock("../models/GhlDifusionEjecucion", () => ({}));
 jest.mock("../models/GhlClientesPisoMensaje", () => ({
@@ -9,7 +9,7 @@ jest.mock("../models/GhlClientesPisoMensaje", () => ({
   findByPk: jest.fn(),
   findOne: jest.fn(),
 }));
-jest.mock("./ghlBroadcastQueueService", () => ({}));
+jest.mock("./ghlBroadcastQueueService", () => ({ createExecution: jest.fn() }));
 jest.mock("./uphoneSolicitudesService", () => ({
   SOLICITUDES_VIGENTES_CTE: "WITH solicitudes_vigentes AS (SELECT * FROM uphone_solicitudes)",
   clasificarResultado: (estadoContrato, estado) => /APROBAD/i.test(estadoContrato || estado || "") ? "aprobadas" : "otros",
@@ -19,7 +19,10 @@ jest.mock("./uphoneSolicitudesService", () => ({
 
 const Detalle = require("../models/GhlClientesPisoDetalle");
 const Configuracion = require("../models/GhlClientesPisoConfiguracion");
+const EjecucionDetalle = require("../models/GhlDifusionEjecucionDetalle");
+const Lote = require("../models/GhlClientesPisoLote");
 const Mensaje = require("../models/GhlClientesPisoMensaje");
+const queueService = require("./ghlBroadcastQueueService");
 const service = require("./ghlClientesPisoService");
 
 describe("clientes piso", () => {
@@ -198,9 +201,55 @@ describe("clientes piso", () => {
     expect(result).toMatchObject({ preparados: 1, omitidos: 0, execution: { id: "55" } });
     expect(createExecution).toHaveBeenCalledWith(expect.objectContaining({
       contactIds: ["contact-3"],
-      mensajes: ["Mensaje de prueba"],
+      messages: ["Mensaje de prueba"],
+      imageUrls: [null],
       instanceIndexes: [1],
     }), 9, expect.objectContaining({ tagName: "clientes piso manual" }));
+  });
+
+  test("envia los mensajes seleccionados a la cola en el lote automatico", async () => {
+    const lot = { id: 21, update: jest.fn().mockResolvedValue(undefined) };
+    const detail = { update: jest.fn().mockResolvedValue(undefined) };
+    Mensaje.findAll.mockResolvedValue([{
+      id: 8,
+      contenido: "Mensaje automatico",
+      imagenUrl: "/uploads/difusiones/foto.webp",
+      imagenNombre: "foto.webp",
+    }]);
+    Lote.findOrCreate.mockResolvedValue([lot, true]);
+    Detalle.create.mockResolvedValue(detail);
+    EjecucionDetalle.findAll.mockResolvedValue([]);
+    queueService.createExecution.mockResolvedValue({ id: "77", estado: "pending" });
+
+    await service.createDailyBatch("2026-12-09", {
+      mensajeIds: [8],
+      instanceIndexes: [1],
+      batchSize: 1,
+      intervalMinutes: 5,
+      actualizadoPorId: 9,
+    }, {
+      query: jest.fn().mockResolvedValue([{
+        id: 3,
+        cliente: "Cliente piso",
+        cedula: "1711111111",
+        telefonoSolicitud: "0991111111",
+        estado: "APROBADA",
+        agencia: "Matriz",
+      }]),
+      getGhlConfig: () => ({ locationId: "loc" }),
+      createGhlClient: () => ({}),
+      requestGhl: jest.fn()
+        .mockResolvedValueOnce({ contact: { id: "contact-3", name: "Cliente piso", phone: "+593991111111" } })
+        .mockResolvedValueOnce({}),
+    });
+
+    expect(queueService.createExecution).toHaveBeenCalledWith(expect.objectContaining({
+      contactIds: ["contact-3"],
+      messages: ["Mensaje automatico"],
+      imageUrls: ["/uploads/difusiones/foto.webp"],
+      imageNames: ["foto.webp"],
+      instanceIndexes: [1],
+    }), 9, expect.objectContaining({ tagName: "clientes piso" }));
   });
 
   test("rechaza una selección manual que dejó de estar aprobada", async () => {

@@ -73,6 +73,9 @@ describe("pre-sync de facturas", () => {
     expect(sql).toMatch(/CREATE INDEX IF NOT EXISTS facturas_numero_factura_idx/i);
     expect(sql).toMatch(/CREATE INDEX IF NOT EXISTS facturas_cargado_por_idx/i);
     expect(sql).toMatch(/CREATE INDEX IF NOT EXISTS facturas_revisada_idx/i);
+    expect(sql).toMatch(/pg_get_constraintdef/i);
+    expect(sql).toContain("'PAPELERIA'");
+    expect(sql).toContain("'VARIOS'");
     expect(sql).toMatch(/DROP CONSTRAINT/i);
     expect(sql).not.toMatch(/\bDELETE\b|DROP\s+TABLE/i);
   });

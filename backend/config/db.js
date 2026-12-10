@@ -2397,13 +2397,24 @@ const ensureFacturasPreSyncSchema = async (queryInterface) => {
       ON public.facturas (categoria);
 
     DO $$
+    DECLARE
+      definicion_actual TEXT;
     BEGIN
-      IF NOT EXISTS (
-        SELECT 1
-        FROM pg_constraint
-        WHERE conname = 'facturas_categoria_check'
-          AND conrelid = 'public.facturas'::regclass
-      ) THEN
+      SELECT pg_get_constraintdef(oid)
+      INTO definicion_actual
+      FROM pg_constraint
+      WHERE conname = 'facturas_categoria_check'
+        AND conrelid = 'public.facturas'::regclass;
+
+      IF definicion_actual IS NULL
+        OR POSITION('PAPELERIA' IN definicion_actual) = 0
+        OR POSITION('VARIOS' IN definicion_actual) = 0
+      THEN
+        IF definicion_actual IS NOT NULL THEN
+          ALTER TABLE public.facturas
+            DROP CONSTRAINT facturas_categoria_check;
+        END IF;
+
         ALTER TABLE public.facturas
           ADD CONSTRAINT facturas_categoria_check
           CHECK (categoria IS NULL OR categoria IN (
@@ -2412,7 +2423,9 @@ const ensureFacturasPreSyncSchema = async (queryInterface) => {
             'PEAJE',
             'GASOLINA',
             'COMIDA',
-            'MANTENIMIENTO_REPUESTOS'
+            'MANTENIMIENTO_REPUESTOS',
+            'PAPELERIA',
+            'VARIOS'
           ));
       END IF;
     END $$;
