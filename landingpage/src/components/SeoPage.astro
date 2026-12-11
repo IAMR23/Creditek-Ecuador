@@ -14,6 +14,12 @@ interface FaqItem {
   answer: string;
 }
 
+interface ProductItem {
+  name: string;
+  image: string;
+  alt?: string;
+}
+
 interface Props {
   title: string;
   description: string;
@@ -32,6 +38,7 @@ interface Props {
   hideHero?: boolean;
   brandHero?: boolean;
   hideHeroImage?: boolean;
+  products?: ProductItem[];
   points?: ContentItem[];
   faqs?: FaqItem[];
 }
@@ -54,12 +61,17 @@ const {
   hideHero = false,
   brandHero = false,
   hideHeroImage = false,
+  products = [],
   points = [],
   faqs = [],
 } = Astro.props;
 
 const showWhatsappCta = ctaText.trim().toLocaleLowerCase("es") === "aplica ahora";
 const whatsappHref = "https://wa.me/593962581977?text=Hola%2C%20quiero%20m%C3%A1s%20informaci%C3%B3n%20sobre%20el%20cr%C3%A9dito%20directo.";
+const productRows = Array.from(
+  { length: Math.ceil(products.length / 3) },
+  (_, index) => products.slice(index * 3, index * 3 + 3),
+);
 ---
 
 <Layout title={title} description={description} canonical={canonical} image={image}>
@@ -76,7 +88,7 @@ const whatsappHref = "https://wa.me/593962581977?text=Hola%2C%20quiero%20m%C3%A1
         >
           <div
             class:list={[
-              "mx-auto grid max-w-7xl grid-cols-1 items-center gap-10 px-6",
+              "mx-auto grid w-full max-w-7xl grid-cols-1 items-center gap-10 px-6",
               !hideHeroImage && "lg:grid-cols-[1fr_0.8fr]",
             ]}
           >
@@ -151,10 +163,53 @@ const whatsappHref = "https://wa.me/593962581977?text=Hola%2C%20quiero%20m%C3%A1
                   loading="eager"
                   decoding="async"
                   fetchpriority="high"
-                  class="h-full max-h-[420px] w-full rounded-2xl object-cover shadow-2xl"
+                  class:list={[
+                    "h-full max-h-[420px] w-full",
+                    brandHero
+                      ? "object-contain"
+                      : "rounded-2xl object-cover shadow-2xl",
+                  ]}
                 />
               )
             }
+          </div>
+        </section>
+      )
+    }
+
+    {
+      productRows.length > 0 && (
+        <section class="bg-white py-16" aria-label="Catálogo de celulares">
+          <div class="mx-auto max-w-6xl px-6">
+            <div class="space-y-16">
+              {productRows.map((row) => (
+                <div>
+                  <div class="grid grid-cols-1 gap-8 md:grid-cols-3">
+                    {row.map((product) => (
+                      <article class="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
+                        <div class="aspect-[9/16] bg-gray-50 p-5">
+                          <img
+                            src={product.image}
+                            alt={product.alt ?? product.name}
+                            loading="lazy"
+                            decoding="async"
+                            class="h-full w-full object-contain"
+                          />
+                        </div>
+                        <h2 class="px-5 py-4 text-center text-xl font-extrabold text-gray-800">
+                          {product.name}
+                        </h2>
+                      </article>
+                    ))}
+                  </div>
+                  <div class="mt-8 flex justify-center">
+                    <a href={ctaHref} class="primary-cta">
+                      {ctaText}
+                    </a>
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         </section>
       )
@@ -204,6 +259,11 @@ const whatsappHref = "https://wa.me/593962581977?text=Hola%2C%20quiero%20m%C3%A1
 
 <style>
   .brand-hero {
+    min-height: 100vh;
+    min-height: 100dvh;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
     background-color: #38a430;
     background-image: linear-gradient(
       115deg,

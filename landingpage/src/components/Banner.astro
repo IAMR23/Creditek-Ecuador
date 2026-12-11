@@ -5,7 +5,7 @@
       <h1>
         Tu nuevo <span>celular</span> o <span>televisor</span> a Crédito directo,
         <span class="credit-line">
-          <span class="credit-highlight">solo con tu cédula</span>
+          <span class="credit-highlight">SOLO CON TU CÉDULA</span>
         </span>
       </h1>
 
@@ -39,8 +39,8 @@
       <img
         src="/familia.png"
         alt="Familia Creditek mostrando sus celulares"
-        width="1122"
-        height="1370"
+        width="1312"
+        height="1199"
         loading="eager"
         decoding="async"
         fetchpriority="high"
@@ -76,7 +76,8 @@
     padding: clamp(5.5rem, 12vh, 7rem) 3.5rem 0;
     display: grid;
     grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
-    align-items: center;
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
     gap: 1rem;
     color: white;
   }
@@ -84,6 +85,7 @@
   .hero-text {
     position: relative;
     z-index: 2;
+    align-self: center;
     padding-bottom: clamp(1.5rem, 8vh, 5rem);
   }
 
@@ -111,8 +113,11 @@
     background: #000;
     border-radius: 0.18em;
     color: #fff;
+    font-family: "Arial Black", Impact, Haettenschweiler, sans-serif;
+    font-weight: 900;
+    text-transform: uppercase;
     line-height: 1.28;
-    letter-spacing: -0.035em;
+    letter-spacing: -0.015em;
     box-decoration-break: clone;
     -webkit-box-decoration-break: clone;
   }
@@ -181,19 +186,21 @@
   }
 
   .hero-image {
-    align-self: end;
+    align-self: stretch;
     display: flex;
-    height: min(640px, calc(100vh - 7rem));
-    height: min(640px, calc(100dvh - 7rem));
+    height: 100%;
     min-height: 0;
     align-items: flex-end;
     justify-content: flex-end;
   }
 
   .hero-image img {
+    display: block;
     width: auto;
     max-width: 100%;
-    height: 100%;
+    height: auto;
+    max-height: 100%;
+    margin-left: auto;
     object-fit: contain;
     object-position: right bottom;
     transform: scale(1);
@@ -223,7 +230,20 @@
 
     .hero-text h1 {
       margin-bottom: 1rem;
-      font-size: clamp(2.15rem, 9.5vw, 3.75rem);
+      font-size: clamp(2.15rem, 8vw, 3.25rem);
+      line-height: 1.02;
+      letter-spacing: -0.035em;
+    }
+
+    .hero-text h1 .credit-line {
+      width: 100%;
+    }
+
+    .hero-text h1 .credit-highlight {
+      display: inline-block;
+      max-width: 100%;
+      box-sizing: border-box;
+      white-space: nowrap;
     }
 
     .subtitle {
@@ -245,6 +265,12 @@
       object-position: center bottom;
       transform: scale(0.96);
       transform-origin: center bottom;
+    }
+  }
+
+  @media (max-width: 430px) {
+    .hero-text h1 .credit-highlight {
+      white-space: normal;
     }
   }
 </style>
