@@ -54,6 +54,19 @@ exports.listarAdministracion = async (req, res) => {
   }
 };
 
+exports.crearEntregaCaja = async (req, res) => {
+  try {
+    const entrega = await servicio.crearEntregaCaja({ user: req.user, data: req.body });
+    return res.status(201).json({
+      ok: true,
+      message: "Caja recibida registrada correctamente",
+      entrega,
+    });
+  } catch (error) {
+    return responderError(res, error);
+  }
+};
+
 exports.actualizar = async (req, res) => {
   try {
     const registro = await servicio.actualizar({ id: req.params.id, data: req.body });

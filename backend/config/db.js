@@ -2645,6 +2645,8 @@ const connectDB = async () => {
       "202612070001-create-ghl-tiktok-configuracion.sql",
       "202612140001-create-gastos-vendedores.sql",
       "202612140002-gastos-vendedores-usuario-directo.sql",
+      "202612140003-create-caja-usuario-entregas.sql",
+      "202612140004-create-facturas-caja-entregas.sql",
     ]) {
       await sequelize.query(
         fs.readFileSync(path.join(__dirname, "../migrations", migration), "utf8"),

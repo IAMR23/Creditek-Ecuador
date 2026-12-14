@@ -45,6 +45,12 @@ router.get(
   requireAdminRole,
   controller.listarAdministracion,
 );
+router.post(
+  "/control-caja/entregas",
+  requirePermission("Desarrollo Organizacional"),
+  requireAdminRole,
+  controller.crearEntregaCaja,
+);
 router.put(
   "/control-caja/:id",
   requirePermission("Desarrollo Organizacional"),

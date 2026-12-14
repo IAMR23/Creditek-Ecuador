@@ -94,6 +94,8 @@ const cargarFotoFactura = (req, res, next) => {
 
 router.use(authenticate, requirePermission("Gerencia"));
 router.get("/dashboard-categorias", controller.obtenerDashboardCategorias);
+router.get("/control-caja", controller.obtenerControlCaja);
+router.post("/control-caja", controller.crearEntregaCaja);
 router.get("/", controller.listar);
 router.post("/carga-json", cargarArchivo, controller.cargarJson);
 router.post(

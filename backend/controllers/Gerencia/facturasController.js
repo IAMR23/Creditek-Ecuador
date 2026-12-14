@@ -102,6 +102,30 @@ const listar = async (req, res) => {
   }
 };
 
+const crearEntregaCaja = async (req, res) => {
+  try {
+    const entrega = await facturasService.crearEntregaCaja({
+      userId: req.user.id,
+      payload: req.body,
+    });
+    return res.status(201).json({
+      ok: true,
+      message: "Caja recibida registrada correctamente.",
+      entrega,
+    });
+  } catch (error) {
+    return responderError(res, error);
+  }
+};
+
+const obtenerControlCaja = async (req, res) => {
+  try {
+    return res.json(await facturasService.obtenerControlCaja(req.query));
+  } catch (error) {
+    return responderError(res, error);
+  }
+};
+
 const obtenerDashboardCategorias = async (req, res) => {
   try {
     return res.json(await facturasService.obtenerDashboardCategorias(req.query));
@@ -161,8 +185,10 @@ module.exports = {
   cargarFoto,
   cargarJson,
   cargarJsonTexto,
+  crearEntregaCaja,
   eliminar,
   listar,
   marcarRevisada,
+  obtenerControlCaja,
   obtenerDashboardCategorias,
 };

@@ -6,6 +6,7 @@ const { Op } = require("sequelize");
 const ExcelJS = require("exceljs");
 
 const { sequelize } = require("../config/db");
+const FacturaCajaEntrega = require("../models/FacturaCajaEntrega");
 const FacturaRegistro = require("../models/FacturaRegistro");
 const Usuario = require("../models/Usuario");
 
@@ -875,6 +876,107 @@ const listar = async (query = {}) => {
   };
 };
 
+const normalizarValorCaja = (value) => {
+  const valor = Number(String(value ?? "").replace(",", "."));
+  if (!Number.isFinite(valor) || valor <= 0 || valor >= 10000000000) {
+    throw crearError("Valor recibido debe ser un número mayor a cero");
+  }
+  return Number(valor.toFixed(2));
+};
+
+const crearEntregaCaja = async ({ userId, payload = {} }) => {
+  const usuarioId = Number(payload.usuarioId);
+  if (!Number.isInteger(usuarioId) || usuarioId <= 0) {
+    throw crearError("Usuario es obligatorio");
+  }
+  const fechaRecepcion = normalizarFecha(payload.fechaRecepcion);
+  if (!fechaRecepcion) throw crearError("Fecha de recepción no es válida");
+  const usuario = await Usuario.findByPk(usuarioId, { attributes: ["id", "nombre", "usuario"] });
+  if (!usuario) throw crearError("Usuario no encontrado", 404);
+  const entrega = await FacturaCajaEntrega.create({
+    usuarioId,
+    valorInicial: normalizarValorCaja(payload.valor),
+    fechaRecepcion,
+    creadoPorId: normalizarId(userId),
+  });
+  const plain = entrega?.get ? entrega.get({ plain: true }) : entrega;
+  return {
+    ...plain,
+    valorInicial: Number(plain.valorInicial),
+    descontado: 0,
+    saldo: Number(plain.valorInicial),
+    usuario: usuario.nombre || usuario.usuario || "",
+  };
+};
+
+const obtenerControlCaja = async (query = {}) => {
+  const whereEntregas = {};
+  if (query.cargadoPorId !== undefined && query.cargadoPorId !== null && query.cargadoPorId !== "") {
+    whereEntregas.usuarioId = normalizarId(query.cargadoPorId);
+  }
+  const entregas = await FacturaCajaEntrega.findAll({
+    where: whereEntregas,
+    include: [{ model: Usuario, as: "usuario", attributes: ["id", "nombre", "usuario"] }],
+    order: [["usuarioId", "ASC"], ["fechaRecepcion", "ASC"], ["id", "ASC"]],
+  });
+  const registros = (entregas || []).map((entrega) => {
+    const plain = entrega?.get ? entrega.get({ plain: true }) : entrega;
+    return {
+      ...plain,
+      valorInicial: Number(plain.valorInicial),
+      descontado: 0,
+      saldo: Number(plain.valorInicial),
+      usuario: plain.usuario?.nombre || plain.usuario?.usuario || "",
+    };
+  });
+  const usuarioIds = [...new Set(registros.map((item) => Number(item.usuarioId)))];
+  if (usuarioIds.length) {
+    const facturas = await FacturaRegistro.findAll({
+      where: { cargadoPorId: { [Op.in]: usuarioIds } },
+      attributes: ["id", "cargadoPorId", "fechaFactura", "total"],
+      order: [["fechaFactura", "ASC"], ["id", "ASC"]],
+      raw: true,
+    });
+    const porUsuario = new Map();
+    for (const entrega of registros) {
+      const lista = porUsuario.get(Number(entrega.usuarioId)) || [];
+      lista.push(entrega);
+      porUsuario.set(Number(entrega.usuarioId), lista);
+    }
+    for (const factura of facturas || []) {
+      if (!factura.fechaFactura) continue;
+      const fechaFactura = String(factura.fechaFactura).slice(0, 10);
+      const candidatas = porUsuario.get(Number(factura.cargadoPorId)) || [];
+      let vigente = null;
+      for (const entrega of candidatas) {
+        if (entrega.fechaRecepcion <= fechaFactura) vigente = entrega;
+        else break;
+      }
+      if (vigente) vigente.descontado += Number(factura.total || 0);
+    }
+  }
+  const fechaInicio = query.fechaInicio ? normalizarFecha(query.fechaInicio) : null;
+  const fechaFin = query.fechaFin ? normalizarFecha(query.fechaFin) : null;
+  const entregasCaja = registros
+    .filter((item) => !fechaInicio || item.fechaRecepcion >= fechaInicio)
+    .filter((item) => !fechaFin || item.fechaRecepcion <= fechaFin)
+    .map((item) => ({
+      ...item,
+      descontado: Number(item.descontado.toFixed(2)),
+      saldo: Number((item.valorInicial - item.descontado).toFixed(2)),
+    }))
+    .reverse();
+  return {
+    ok: true,
+    entregasCaja,
+    resumenCaja: entregasCaja.reduce((resumen, item) => ({
+      recibido: Number((resumen.recibido + item.valorInicial).toFixed(2)),
+      descontado: Number((resumen.descontado + item.descontado).toFixed(2)),
+      saldo: Number((resumen.saldo + item.saldo).toFixed(2)),
+    }), { recibido: 0, descontado: 0, saldo: 0 }),
+  };
+};
+
 const limitesDashboardCategorias = (query = {}, ahoraValue = new Date()) => {
   const periodo = String(query.periodo || "HOY").trim().toUpperCase();
   const permitidos = ["HOY", "SEMANA", "ULTIMOS_7_DIAS", "MES", "ANIO", "RANGO"];
@@ -1007,6 +1109,7 @@ module.exports = {
   cargarJson,
   cargarJsonTexto,
   crearFacturaDesdeFoto,
+  crearEntregaCaja,
   eliminarFactura,
   extraerFacturas,
   guardarFotoFactura,
@@ -1024,6 +1127,7 @@ module.exports = {
   normalizarCategoriaFactura,
   normalizarTipoDocumentoFoto,
   obtenerDashboardCategorias,
+  obtenerControlCaja,
   parsearExcel,
   validarFotoFactura,
 };

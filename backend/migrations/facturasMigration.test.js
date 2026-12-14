@@ -139,4 +139,15 @@ describe("migracion de facturas", () => {
     expect(sql).toMatch(/CREATE INDEX IF NOT EXISTS facturas_departamento_idx/i);
     expect(sql).not.toMatch(/\bDELETE\b|DROP TABLE/i);
   });
+
+  test("crea el control de caja de facturas sin eliminar registros", () => {
+    const sql = fs.readFileSync(
+      path.join(__dirname, "202612140004-create-facturas-caja-entregas.sql"),
+      "utf8",
+    );
+    expect(sql).toContain("CREATE TABLE IF NOT EXISTS public.facturas_caja_entregas");
+    expect(sql).toContain('"fechaRecepcion" DATE NOT NULL');
+    expect(sql).toContain("facturas_caja_entregas_valor_chk");
+    expect(sql).not.toMatch(/DELETE\s+FROM|DROP\s+TABLE/i);
+  });
 });

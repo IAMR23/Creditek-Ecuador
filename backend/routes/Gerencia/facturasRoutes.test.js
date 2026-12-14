@@ -16,10 +16,12 @@ jest.mock("../../controllers/Gerencia/facturasController", () => ({
   actualizarDesdeJson: (_req, res) => res.json({ ok: true }),
   cargarExcel: (_req, res) => res.status(201).json({ ok: true }),
   cargarFoto: (_req, res) => res.json({ ok: true }),
+  crearEntregaCaja: (_req, res) => res.status(201).json({ ok: true }),
   eliminar: (_req, res) => res.json({ ok: true }),
   listar: (_req, res) => res.json({ ok: true, facturas: [] }),
   marcarRevisada: (_req, res) => res.json({ ok: true }),
   obtenerDashboardCategorias: (_req, res) => res.json({ ok: true, categorias: [] }),
+  obtenerControlCaja: (_req, res) => res.json({ ok: true, entregasCaja: [] }),
   cargarJson: (_req, res) => res.status(201).json({ ok: true }),
   cargarJsonTexto: (_req, res) => res.status(201).json({ ok: true }),
 }));
@@ -54,6 +56,17 @@ describe("rutas de facturas", () => {
       .get("/api/gerencia/facturas/dashboard-categorias?periodo=HOY")
       .set("x-test-permisos", "Gerencia")
       .expect(200);
+  });
+
+  test("permite consultar y registrar caja recibida con permiso de Gerencia", async () => {
+    await request(createApp())
+      .get("/api/gerencia/facturas/control-caja")
+      .set("x-test-permisos", "Gerencia")
+      .expect(200);
+    await request(createApp())
+      .post("/api/gerencia/facturas/control-caja")
+      .set("x-test-permisos", "Gerencia")
+      .expect(201);
   });
 
   test("Administracion no sustituye el permiso de Gerencia", async () => {

@@ -1,6 +1,8 @@
 // associations.js
 const Usuario = require('./Usuario');
 const GastoVendedor = require('./GastoVendedor');
+const CajaUsuarioEntrega = require('./CajaUsuarioEntrega');
+const FacturaCajaEntrega = require('./FacturaCajaEntrega');
 const LogisticaCombustibleRegistro = require('./LogisticaCombustibleRegistro');
 require('./LogisticaContificoCache');
 LogisticaCombustibleRegistro.belongsTo(Usuario, { foreignKey: 'userId', as: 'repartidor' });
@@ -13,6 +15,12 @@ GastoVendedor.belongsTo(Usuario, { foreignKey: 'vendedorId', as: 'vendedor' });
 Usuario.hasMany(GastoVendedor, { foreignKey: 'vendedorId', as: 'gastosRegistrados' });
 GastoVendedor.belongsTo(Agencia, { foreignKey: 'agenciaId', as: 'agencia' });
 Agencia.hasMany(GastoVendedor, { foreignKey: 'agenciaId', as: 'gastosVendedores' });
+CajaUsuarioEntrega.belongsTo(Usuario, { foreignKey: 'usuarioId', as: 'usuario' });
+CajaUsuarioEntrega.belongsTo(Usuario, { foreignKey: 'creadoPorId', as: 'creadoPor' });
+Usuario.hasMany(CajaUsuarioEntrega, { foreignKey: 'usuarioId', as: 'entregasCajaRecibidas' });
+FacturaCajaEntrega.belongsTo(Usuario, { foreignKey: 'usuarioId', as: 'usuario' });
+FacturaCajaEntrega.belongsTo(Usuario, { foreignKey: 'creadoPorId', as: 'creadoPor' });
+Usuario.hasMany(FacturaCajaEntrega, { foreignKey: 'usuarioId', as: 'entregasCajaFacturas' });
 const UphoneUsuarioAsignacion = require('./UphoneUsuarioAsignacion');
 
 const Venta = require('./Venta');

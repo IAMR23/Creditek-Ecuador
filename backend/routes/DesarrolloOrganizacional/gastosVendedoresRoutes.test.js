@@ -22,6 +22,7 @@ jest.mock("../../controllers/DesarrolloOrganizacional/gastosVendedoresController
   crear: (_req, res) => res.status(201).json({ ok: true }),
   listarPropios: (_req, res) => res.json({ ok: true, gastos: [] }),
   listarAdministracion: (_req, res) => res.json({ ok: true, gastos: [] }),
+  crearEntregaCaja: (_req, res) => res.status(201).json({ ok: true, entrega: {} }),
   actualizar: (_req, res) => res.json({ ok: true, registro: {} }),
 }));
 
@@ -70,6 +71,11 @@ describe("rutas de gastos de vendedores", () => {
       .set("x-test-rol", "administrador")
       .set("x-test-permisos", "Desarrollo Organizacional")
       .expect(200);
+    await request(app)
+      .post("/api/gastos-vendedores/control-caja/entregas")
+      .set("x-test-rol", "administrador")
+      .set("x-test-permisos", "Desarrollo Organizacional")
+      .expect(201);
   });
 
   test("rechaza archivos que no sean WEBP", async () => {

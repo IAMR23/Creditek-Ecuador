@@ -1,14 +1,27 @@
 jest.mock("../models/GastoVendedor", () => ({
   create: jest.fn(),
   findByPk: jest.fn(),
+  findAll: jest.fn(),
   findAndCountAll: jest.fn(),
 }));
+jest.mock("../models/CajaUsuarioEntrega", () => ({
+  create: jest.fn(),
+  findAll: jest.fn(),
+}));
+jest.mock("../models/Usuario", () => ({
+  findByPk: jest.fn(),
+}));
 
+const CajaUsuarioEntrega = require("../models/CajaUsuarioEntrega");
 const GastoVendedor = require("../models/GastoVendedor");
+const Usuario = require("../models/Usuario");
 const servicio = require("./gastosVendedoresService");
 
 describe("gastosVendedoresService", () => {
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => {
+    jest.clearAllMocks();
+    CajaUsuarioEntrega.findAll.mockResolvedValue([]);
+  });
 
   test("normaliza el valor a dos decimales", () => {
     expect(servicio.normalizarValor("12,345")).toBe(12.35);
@@ -62,6 +75,28 @@ describe("gastosVendedoresService", () => {
     expect(registro.valor).toBe(8.5);
   });
 
+  test("registra el valor y la fecha en que el usuario recibe caja", async () => {
+    Usuario.findByPk.mockResolvedValue({ id: 5, nombre: "Ana" });
+    CajaUsuarioEntrega.create.mockResolvedValue({
+      id: 9,
+      usuarioId: 5,
+      valorInicial: "100.00",
+      fechaRecepcion: "2026-12-14",
+      creadoPorId: 1,
+    });
+    const resultado = await servicio.crearEntregaCaja({
+      user: { id: 1 },
+      data: { usuarioId: "5", valor: "100", fechaRecepcion: "2026-12-14" },
+    });
+    expect(CajaUsuarioEntrega.create).toHaveBeenCalledWith(expect.objectContaining({
+      usuarioId: 5,
+      valorInicial: 100,
+      fechaRecepcion: "2026-12-14",
+      creadoPorId: 1,
+    }));
+    expect(resultado).toEqual(expect.objectContaining({ usuario: "Ana", saldo: 100 }));
+  });
+
   test("pagina el control administrativo", async () => {
     GastoVendedor.findAndCountAll.mockResolvedValue({ count: 26, rows: [] });
     const resultado = await servicio.listar({
@@ -73,6 +108,24 @@ describe("gastosVendedoresService", () => {
       offset: 10,
     }));
     expect(resultado.paginacion).toEqual({ pagina: 2, limite: 10, total: 26, totalPaginas: 3 });
+  });
+
+  test("descuenta cada gasto de la caja vigente según su fecha", async () => {
+    CajaUsuarioEntrega.findAll.mockResolvedValue([
+      { id: 1, usuarioId: 5, valorInicial: "100", fechaRecepcion: "2026-12-01", usuario: { nombre: "Ana" } },
+      { id: 2, usuarioId: 5, valorInicial: "50", fechaRecepcion: "2026-12-10", usuario: { nombre: "Ana" } },
+    ]);
+    GastoVendedor.findAll.mockResolvedValue([
+      { id: 1, vendedorId: 5, valor: "20", createdAt: "2026-12-05T15:00:00.000Z" },
+      { id: 2, vendedorId: 5, valor: "15", createdAt: "2026-12-12T15:00:00.000Z" },
+    ]);
+    GastoVendedor.findAndCountAll.mockResolvedValue({ count: 0, rows: [] });
+    const resultado = await servicio.listar({ user: { id: 1 }, query: {} });
+    expect(resultado.entregasCaja).toEqual([
+      expect.objectContaining({ id: 2, descontado: 15, saldo: 35 }),
+      expect.objectContaining({ id: 1, descontado: 20, saldo: 80 }),
+    ]);
+    expect(resultado.resumenCaja).toEqual({ recibido: 150, descontado: 35, saldo: 115 });
   });
 
   test("filtra por usuario y tipo de documento", async () => {

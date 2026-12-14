@@ -7,7 +7,11 @@ jest.mock("../config/db", () => ({
   },
 }));
 jest.mock("../models/FacturaRegistro", () => ({}));
-jest.mock("../models/Usuario", () => ({}));
+jest.mock("../models/FacturaCajaEntrega", () => ({
+  create: jest.fn(),
+  findAll: jest.fn(),
+}));
+jest.mock("../models/Usuario", () => ({ findByPk: jest.fn() }));
 jest.mock("fs/promises", () => ({
   mkdir: jest.fn(),
   writeFile: jest.fn(),
@@ -18,6 +22,7 @@ const {
   actualizarFactura,
   actualizarFacturaDesdeJson,
   cargarJsonTexto,
+  crearEntregaCaja,
   crearFacturaDesdeFoto,
   eliminarFactura,
   extraerFacturas,
@@ -35,10 +40,13 @@ const {
   normalizarCategoriaFactura,
   normalizarTipoDocumentoFoto,
   obtenerDashboardCategorias,
+  obtenerControlCaja,
   parsearExcel,
   validarFotoFactura,
 } = require("./facturasService");
 const FacturaRegistro = require("../models/FacturaRegistro");
+const FacturaCajaEntrega = require("../models/FacturaCajaEntrega");
+const Usuario = require("../models/Usuario");
 const fs = require("fs/promises");
 const ExcelJS = require("exceljs");
 
@@ -776,5 +784,44 @@ describe("facturasService", () => {
     expect(where.fechaFactura[Op.gte]).toBe("2026-10-05");
     expect(where.fechaFactura[Op.lte]).toBe("2026-10-18");
     expect(where.createdAt).toBeUndefined();
+  });
+
+  test("registra caja recibida para el usuario seleccionado", async () => {
+    Usuario.findByPk.mockResolvedValue({ id: 8, nombre: "María" });
+    FacturaCajaEntrega.create.mockResolvedValue({
+      id: 4,
+      usuarioId: 8,
+      valorInicial: "250.00",
+      fechaRecepcion: "2026-12-14",
+      creadoPorId: 3,
+    });
+    const resultado = await crearEntregaCaja({
+      userId: 3,
+      payload: { usuarioId: 8, valor: "250", fechaRecepcion: "2026-12-14" },
+    });
+    expect(FacturaCajaEntrega.create).toHaveBeenCalledWith({
+      usuarioId: 8,
+      valorInicial: 250,
+      fechaRecepcion: "2026-12-14",
+      creadoPorId: 3,
+    });
+    expect(resultado).toEqual(expect.objectContaining({ usuario: "María", saldo: 250 }));
+  });
+
+  test("descuenta las facturas de la caja vigente por usuario y fecha de factura", async () => {
+    FacturaCajaEntrega.findAll.mockResolvedValue([
+      { id: 1, usuarioId: 8, valorInicial: "200", fechaRecepcion: "2026-12-01", usuario: { nombre: "María" } },
+      { id: 2, usuarioId: 8, valorInicial: "100", fechaRecepcion: "2026-12-10", usuario: { nombre: "María" } },
+    ]);
+    FacturaRegistro.findAll = jest.fn().mockResolvedValue([
+      { id: 10, cargadoPorId: 8, fechaFactura: "2026-12-05", total: "30" },
+      { id: 11, cargadoPorId: 8, fechaFactura: "2026-12-12", total: "25.50" },
+    ]);
+    const resultado = await obtenerControlCaja({});
+    expect(resultado.entregasCaja).toEqual([
+      expect.objectContaining({ id: 2, descontado: 25.5, saldo: 74.5 }),
+      expect.objectContaining({ id: 1, descontado: 30, saldo: 170 }),
+    ]);
+    expect(resultado.resumenCaja).toEqual({ recibido: 300, descontado: 55.5, saldo: 244.5 });
   });
 });

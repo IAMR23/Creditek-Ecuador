@@ -1,13 +1,26 @@
 jest.mock("../../services/facturasService", () => ({
   actualizarFacturaDesdeJson: jest.fn(),
+  crearEntregaCaja: jest.fn(),
   eliminarFactura: jest.fn(),
   guardarFotoFactura: jest.fn(),
+  obtenerControlCaja: jest.fn(),
 }));
 
 const facturasService = require("../../services/facturasService");
 const controller = require("./facturasController");
 
 describe("facturasController de Gerencia", () => {
+  test("registra la caja recibida para el usuario seleccionado", async () => {
+    const entrega = { id: 4, usuarioId: 8, valorInicial: 100 };
+    facturasService.crearEntregaCaja.mockResolvedValue(entrega);
+    const req = { user: { id: 3 }, body: { usuarioId: 8, valor: 100, fechaRecepcion: "2026-12-14" } };
+    const res = { status: jest.fn().mockReturnThis(), json: jest.fn().mockReturnThis() };
+    await controller.crearEntregaCaja(req, res);
+    expect(facturasService.crearEntregaCaja).toHaveBeenCalledWith({ userId: 3, payload: req.body });
+    expect(res.status).toHaveBeenCalledWith(201);
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ entrega }));
+  });
+
   test("actualiza una factura con el archivo JSON recibido", async () => {
     const factura = { id: 7, proveedor: "Proveedor JSON" };
     facturasService.actualizarFacturaDesdeJson.mockResolvedValue(factura);

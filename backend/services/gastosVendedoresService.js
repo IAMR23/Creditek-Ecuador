@@ -1,4 +1,5 @@
 const { Op } = require("sequelize");
+const CajaUsuarioEntrega = require("../models/CajaUsuarioEntrega");
 const GastoVendedor = require("../models/GastoVendedor");
 const Usuario = require("../models/Usuario");
 
@@ -32,6 +33,23 @@ const normalizarDocumento = (value) => {
   return documento;
 };
 
+const normalizarFechaRecepcion = (value) => {
+  const fecha = String(value || "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) {
+    throw errorHttp("Fecha de recepción es obligatoria");
+  }
+  const [anio, mes, dia] = fecha.split("-").map(Number);
+  const validacion = new Date(Date.UTC(anio, mes - 1, dia));
+  if (
+    validacion.getUTCFullYear() !== anio ||
+    validacion.getUTCMonth() !== mes - 1 ||
+    validacion.getUTCDate() !== dia
+  ) {
+    throw errorHttp("Fecha de recepción no es válida");
+  }
+  return fecha;
+};
+
 const serializar = (registro) => {
   const plain = registro?.get ? registro.get({ plain: true }) : registro;
   return {
@@ -53,6 +71,30 @@ const crear = async ({ user, data, evidencia }) => {
     evidencia,
   });
   return serializar(registro);
+};
+
+const crearEntregaCaja = async ({ user, data = {} }) => {
+  if (!user?.id) throw errorHttp("No se pudo determinar el usuario", 403);
+  const usuarioId = Number(data.usuarioId);
+  if (!Number.isInteger(usuarioId) || usuarioId <= 0) {
+    throw errorHttp("Usuario es obligatorio");
+  }
+  const usuario = await Usuario.findByPk(usuarioId, { attributes: ["id", "nombre"] });
+  if (!usuario) throw errorHttp("Usuario no encontrado", 404);
+  const entrega = await CajaUsuarioEntrega.create({
+    usuarioId,
+    valorInicial: normalizarValor(data.valor),
+    fechaRecepcion: normalizarFechaRecepcion(data.fechaRecepcion),
+    creadoPorId: user.id,
+  });
+  const plain = entrega?.get ? entrega.get({ plain: true }) : entrega;
+  return {
+    ...plain,
+    valorInicial: Number(plain.valorInicial),
+    descontado: 0,
+    saldo: Number(plain.valorInicial),
+    usuario: usuario.nombre || "",
+  };
 };
 
 const actualizar = async ({ id, data }) => {
@@ -92,23 +134,95 @@ const construirWhere = ({ user, query, soloPropios = false }) => {
   return where;
 };
 
+const fechaLocalEcuador = (value) => {
+  const fecha = new Date(value);
+  if (Number.isNaN(fecha.getTime())) return "";
+  return new Date(fecha.getTime() - 5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+};
+
+const calcularControlCaja = async (query = {}) => {
+  const whereEntregas = {};
+  if (query.usuarioId) whereEntregas.usuarioId = query.usuarioId;
+  const entregas = await CajaUsuarioEntrega.findAll({
+    where: whereEntregas,
+    include: [{ model: Usuario, as: "usuario", attributes: ["id", "nombre"] }],
+    order: [["usuarioId", "ASC"], ["fechaRecepcion", "ASC"], ["id", "ASC"]],
+  });
+  const registros = (entregas || []).map((entrega) => {
+    const plain = entrega?.get ? entrega.get({ plain: true }) : entrega;
+    return {
+      ...plain,
+      valorInicial: Number(plain.valorInicial),
+      descontado: 0,
+      saldo: Number(plain.valorInicial),
+      usuario: plain.usuario?.nombre || "",
+    };
+  });
+  const usuarioIds = [...new Set(registros.map((item) => Number(item.usuarioId)))];
+  if (usuarioIds.length) {
+    const gastos = await GastoVendedor.findAll({
+      where: { vendedorId: { [Op.in]: usuarioIds } },
+      attributes: ["id", "vendedorId", "valor", "createdAt"],
+      order: [["createdAt", "ASC"], ["id", "ASC"]],
+      raw: true,
+    });
+    const porUsuario = new Map();
+    for (const entrega of registros) {
+      const lista = porUsuario.get(Number(entrega.usuarioId)) || [];
+      lista.push(entrega);
+      porUsuario.set(Number(entrega.usuarioId), lista);
+    }
+    for (const gasto of gastos || []) {
+      const fechaGasto = fechaLocalEcuador(gasto.createdAt);
+      const candidatas = porUsuario.get(Number(gasto.vendedorId)) || [];
+      let vigente = null;
+      for (const entrega of candidatas) {
+        if (entrega.fechaRecepcion <= fechaGasto) vigente = entrega;
+        else break;
+      }
+      if (vigente) vigente.descontado += Number(gasto.valor || 0);
+    }
+  }
+  const visibles = registros
+    .filter((item) => !query.fechaInicio || item.fechaRecepcion >= query.fechaInicio)
+    .filter((item) => !query.fechaFin || item.fechaRecepcion <= query.fechaFin)
+    .map((item) => ({
+      ...item,
+      descontado: Number(item.descontado.toFixed(2)),
+      saldo: Number((item.valorInicial - item.descontado).toFixed(2)),
+    }))
+    .reverse();
+  return {
+    entregasCaja: visibles,
+    resumenCaja: visibles.reduce((resumen, item) => ({
+      recibido: Number((resumen.recibido + item.valorInicial).toFixed(2)),
+      descontado: Number((resumen.descontado + item.descontado).toFixed(2)),
+      saldo: Number((resumen.saldo + item.saldo).toFixed(2)),
+    }), { recibido: 0, descontado: 0, saldo: 0 }),
+  };
+};
+
 const listar = async ({ user, query = {}, soloPropios = false }) => {
   const pagina = Math.max(Number.parseInt(query.pagina, 10) || 1, 1);
   const limite = Math.min(Math.max(Number.parseInt(query.limite, 10) || 25, 10), 100);
   if (query.fechaInicio && query.fechaFin && query.fechaInicio > query.fechaFin) {
     throw errorHttp("La fecha inicial no puede ser mayor que la fecha final");
   }
-  const { count, rows } = await GastoVendedor.findAndCountAll({
-    where: construirWhere({ user, query, soloPropios }),
-    include: [
-      { model: Usuario, as: "vendedor", attributes: ["id", "nombre"] },
-    ],
-    order: [["createdAt", "DESC"], ["id", "DESC"]],
-    limit: limite,
-    offset: (pagina - 1) * limite,
-  });
+  const [{ count, rows }, controlCaja] = await Promise.all([
+    GastoVendedor.findAndCountAll({
+      where: construirWhere({ user, query, soloPropios }),
+      include: [
+        { model: Usuario, as: "vendedor", attributes: ["id", "nombre"] },
+      ],
+      order: [["createdAt", "DESC"], ["id", "DESC"]],
+      limit: limite,
+      offset: (pagina - 1) * limite,
+    }),
+    soloPropios ? Promise.resolve({}) : calcularControlCaja(query),
+  ]);
   return {
     gastos: rows.map(serializar),
+    ...controlCaja,
     paginacion: {
       pagina,
       limite,
@@ -118,4 +232,12 @@ const listar = async ({ user, query = {}, soloPropios = false }) => {
   };
 };
 
-module.exports = { actualizar, crear, listar, normalizarDocumento, normalizarValor };
+module.exports = {
+  actualizar,
+  crear,
+  crearEntregaCaja,
+  listar,
+  normalizarDocumento,
+  normalizarFechaRecepcion,
+  normalizarValor,
+};

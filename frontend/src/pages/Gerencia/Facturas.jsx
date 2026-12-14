@@ -18,6 +18,7 @@ import {
   Search,
   Trash2,
   Upload,
+  WalletCards,
   X,
   ZoomIn,
   ZoomOut,
@@ -449,6 +450,19 @@ export default function Facturas() {
   const [modoJsonEdicion, setModoJsonEdicion] = useState("archivo");
   const [contenidoJsonEdicion, setContenidoJsonEdicion] = useState("");
   const [eliminandoId, setEliminandoId] = useState(null);
+  const [exportando, setExportando] = useState(false);
+  const [usuariosCaja, setUsuariosCaja] = useState([]);
+  const [controlCaja, setControlCaja] = useState({
+    entregasCaja: [],
+    resumenCaja: { recibido: 0, descontado: 0, saldo: 0 },
+  });
+  const [formCaja, setFormCaja] = useState({
+    usuarioId: "",
+    fechaRecepcion: fechaActual(),
+    valor: "",
+  });
+  const [guardandoCaja, setGuardandoCaja] = useState(false);
+  const [mensajeCaja, setMensajeCaja] = useState({ tipo: "", texto: "" });
 
   const fotoPreview = useMemo(
     () => (fotoArchivo ? URL.createObjectURL(fotoArchivo) : ""),
@@ -458,6 +472,12 @@ export default function Facturas() {
   useEffect(() => () => {
     if (fotoPreview) URL.revokeObjectURL(fotoPreview);
   }, [fotoPreview]);
+
+  useEffect(() => {
+    api.get("/usuarios")
+      .then(({ data }) => setUsuariosCaja(Array.isArray(data) ? data : []))
+      .catch(() => setUsuariosCaja([]));
+  }, []);
 
   useEffect(() => {
     const timeout = window.setTimeout(() => {
@@ -490,14 +510,124 @@ export default function Facturas() {
     }
   }, [filtrosAplicados, paginacion.limit]);
 
+  const cargarControlCaja = useCallback(async () => {
+    try {
+      const { data } = await api.get(`${API_BASE}/control-caja`, {
+        params: filtrosAplicados,
+      });
+      setControlCaja({
+        entregasCaja: data.entregasCaja || [],
+        resumenCaja: data.resumenCaja || { recibido: 0, descontado: 0, saldo: 0 },
+      });
+    } catch {
+      setControlCaja({ entregasCaja: [], resumenCaja: { recibido: 0, descontado: 0, saldo: 0 } });
+    }
+  }, [filtrosAplicados]);
+
   useEffect(() => {
     cargar();
   }, [cargar]);
+
+  useEffect(() => {
+    cargarControlCaja();
+  }, [cargarControlCaja]);
 
   const limpiarFiltros = () => {
     const filtrosDefault = crearFiltrosIniciales();
     setFiltros(filtrosDefault);
     setFiltrosAplicados(filtrosDefault);
+  };
+
+  const cambiarValorCaja = (value) => {
+    const normalizado = value.replace(",", ".");
+    if (/^\d{0,10}(\.\d{0,2})?$/.test(normalizado)) {
+      setFormCaja((actual) => ({ ...actual, valor: normalizado }));
+    }
+  };
+
+  const registrarCaja = async (event) => {
+    event.preventDefault();
+    if (!formCaja.usuarioId || !formCaja.fechaRecepcion || !/^\d{1,10}(\.\d{1,2})?$/.test(formCaja.valor) || Number(formCaja.valor) <= 0) {
+      setMensajeCaja({ tipo: "error", texto: "Selecciona el usuario, la fecha e ingresa un valor mayor a cero." });
+      return;
+    }
+    setGuardandoCaja(true);
+    setMensajeCaja({ tipo: "", texto: "" });
+    try {
+      const { data } = await api.post(`${API_BASE}/control-caja`, formCaja);
+      setFormCaja((actual) => ({ ...actual, valor: "" }));
+      setMensajeCaja({ tipo: "ok", texto: data.message || "Caja registrada correctamente." });
+      await cargarControlCaja();
+    } catch (error) {
+      setMensajeCaja({ tipo: "error", texto: mensajeError(error) });
+    } finally {
+      setGuardandoCaja(false);
+    }
+  };
+
+  const descargarExcel = async () => {
+    setExportando(true);
+    try {
+      const registros = [];
+      let paginaExcel = 1;
+      let totalPaginas = 1;
+      do {
+        const { data } = await api.get(API_BASE, {
+          params: { ...filtrosAplicados, page: paginaExcel, limit: 100 },
+        });
+        registros.push(...(data.facturas || []));
+        totalPaginas = data.paginacion?.totalPaginas || 1;
+        paginaExcel += 1;
+      } while (paginaExcel <= totalPaginas);
+
+      const { data: cajaExcel } = await api.get(`${API_BASE}/control-caja`, {
+        params: filtrosAplicados,
+      });
+      const modulo = await import("xlsx");
+      const XLSX = modulo.default || modulo;
+      const filas = registros.map((factura) => ({
+        ID: factura.id,
+        "Fecha de factura": factura.fechaFactura || "",
+        "Usuario que subió": factura.cargadoPor?.nombre || factura.cargadoPor?.usuario || "",
+        Proveedor: factura.proveedor || "",
+        "RUC / Cédula": factura.identificacionProveedor || "",
+        "N.º de factura": factura.numeroFactura || "",
+        Subtotal: Number(factura.subtotal || 0),
+        IVA: Number(factura.iva || 0),
+        Total: Number(factura.total || 0),
+        "Forma de pago": factura.formaPago || "",
+        Estado: factura.estado || "",
+        Departamento: factura.departamento || "",
+        Categoría: ETIQUETAS_CATEGORIA[factura.categoria] || "Sin categoría",
+        Revisión: factura.revisada ? "Revisada" : "Pendiente",
+        Observaciones: factura.observaciones || "",
+        Tipo: factura.tipo || "",
+        "Enlace a la foto": factura.enlaceFoto ? resolverEnlaceFoto(factura.enlaceFoto) : "",
+      }));
+      const hoja = XLSX.utils.json_to_sheet(filas);
+      hoja["!cols"] = [
+        { wch: 10 }, { wch: 18 }, { wch: 28 }, { wch: 32 }, { wch: 18 },
+        { wch: 22 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 20 },
+        { wch: 16 }, { wch: 18 }, { wch: 24 }, { wch: 14 }, { wch: 40 },
+        { wch: 18 }, { wch: 55 },
+      ];
+      const libro = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(libro, hoja, "Facturas");
+      const hojaCaja = XLSX.utils.json_to_sheet((cajaExcel.entregasCaja || []).map((item) => ({
+        Usuario: item.usuario || "",
+        "Fecha que recibió caja": item.fechaRecepcion || "",
+        "Valor recibido": Number(item.valorInicial || 0),
+        "Descontado en facturas": Number(item.descontado || 0),
+        Saldo: Number(item.saldo || 0),
+      })));
+      hojaCaja["!cols"] = [{ wch: 28 }, { wch: 22 }, { wch: 16 }, { wch: 24 }, { wch: 16 }];
+      XLSX.utils.book_append_sheet(libro, hojaCaja, "Caja recibida");
+      XLSX.writeFile(libro, `facturas-${fechaActual()}.xlsx`);
+    } catch (error) {
+      await Swal.fire("No se pudo generar el Excel", mensajeError(error), "error");
+    } finally {
+      setExportando(false);
+    }
   };
 
   const subirArchivo = async () => {
@@ -1063,6 +1193,15 @@ export default function Facturas() {
           {tabActiva === "LISTADO" && <div className="flex flex-wrap gap-2">
             <button
               type="button"
+              disabled={exportando}
+              onClick={descargarExcel}
+              className="inline-flex h-9 items-center gap-2 rounded-md bg-emerald-700 px-3 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+            >
+              {exportando ? <RefreshCw size={15} className="animate-spin" /> : <Download size={15} />}
+              {exportando ? "Generando..." : "Descargar Excel"}
+            </button>
+            <button
+              type="button"
               onClick={() => cargar({ page: paginacion.page })}
               className="inline-flex h-9 items-center gap-2 rounded-md border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
             >
@@ -1100,6 +1239,48 @@ export default function Facturas() {
               <p className="mt-1 text-2xl font-bold text-slate-950">{value}</p>
             </div>
           ))}
+        </section>
+
+        <section className="rounded-xl border border-emerald-200 bg-white p-4 shadow-sm">
+          <div className="mb-3 flex items-center gap-2 text-emerald-800">
+            <WalletCards size={21} />
+            <div>
+              <h2 className="font-bold">Caja recibida</h2>
+              <p className="text-xs font-normal text-slate-500">El total de cada factura se descuenta de la última caja recibida por el usuario según la fecha de factura.</p>
+            </div>
+          </div>
+          <form onSubmit={registrarCaja} className="grid gap-3 md:grid-cols-4">
+            <label className="block">
+              <span className="mb-1 block text-xs font-bold text-slate-600">Usuario que recibe</span>
+              <select required value={formCaja.usuarioId} onChange={(event) => setFormCaja((actual) => ({ ...actual, usuarioId: event.target.value }))} className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm">
+                <option value="">Selecciona</option>
+                {usuariosCaja.map((usuario) => <option key={usuario.id} value={usuario.id}>{usuario.nombre || usuario.usuario}</option>)}
+              </select>
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-xs font-bold text-slate-600">Fecha que recibió caja</span>
+              <input required type="date" value={formCaja.fechaRecepcion} onChange={(event) => setFormCaja((actual) => ({ ...actual, fechaRecepcion: event.target.value }))} className="h-10 w-full rounded-md border border-slate-300 px-3 text-sm" />
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-xs font-bold text-slate-600">Valor recibido</span>
+              <div className="relative"><span className="absolute left-3 top-2.5 text-slate-500">$</span><input required type="text" inputMode="decimal" value={formCaja.valor} onChange={(event) => cambiarValorCaja(event.target.value)} className="h-10 w-full rounded-md border border-slate-300 py-2 pl-8 pr-3 text-sm" /></div>
+            </label>
+            <button type="submit" disabled={guardandoCaja} className="mt-5 inline-flex h-10 items-center justify-center gap-2 rounded-md bg-emerald-700 px-4 text-sm font-bold text-white hover:bg-emerald-800 disabled:opacity-50">
+              {guardandoCaja ? <RefreshCw size={16} className="animate-spin" /> : <Save size={16} />}
+              {guardandoCaja ? "Guardando..." : "Registrar caja"}
+            </button>
+          </form>
+          {mensajeCaja.texto && <p className={`mt-3 rounded-md px-3 py-2 text-sm ${mensajeCaja.tipo === "ok" ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"}`}>{mensajeCaja.texto}</p>}
+
+          <div className="mt-4 grid gap-3 sm:grid-cols-3">
+            {[
+              ["Caja recibida", controlCaja.resumenCaja?.recibido, "text-emerald-700"],
+              ["Descontado en facturas", controlCaja.resumenCaja?.descontado, "text-amber-700"],
+              ["Saldo disponible", controlCaja.resumenCaja?.saldo, Number(controlCaja.resumenCaja?.saldo) < 0 ? "text-red-700" : "text-blue-700"],
+            ].map(([label, value, color]) => <div key={label} className="rounded-lg border border-slate-200 bg-slate-50 p-3"><p className="text-[10px] font-bold uppercase text-slate-500">{label}</p><p className={`mt-1 text-xl font-black ${color}`}>{formatoMonto(value)}</p></div>)}
+          </div>
+
+          {controlCaja.entregasCaja.length > 0 && <div className="mt-4 overflow-x-auto rounded-lg border border-slate-200"><table className="w-full min-w-[680px] text-xs"><thead className="bg-slate-100 text-left uppercase text-slate-600"><tr>{["Fecha que recibió", "Usuario", "Valor recibido", "Descontado", "Saldo"].map((label) => <th key={label} className="px-3 py-2.5">{label}</th>)}</tr></thead><tbody>{controlCaja.entregasCaja.map((item) => <tr key={item.id} className="border-t border-slate-100"><td className="px-3 py-2.5">{formatoFecha(item.fechaRecepcion)}</td><td className="px-3 py-2.5 font-semibold">{item.usuario || "-"}</td><td className="px-3 py-2.5 font-bold">{formatoMonto(item.valorInicial)}</td><td className="px-3 py-2.5 text-amber-700">{formatoMonto(item.descontado)}</td><td className={`px-3 py-2.5 font-black ${Number(item.saldo) < 0 ? "text-red-700" : "text-emerald-700"}`}>{formatoMonto(item.saldo)}</td></tr>)}</tbody></table></div>}
         </section>
 
         <section className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
@@ -1167,13 +1348,13 @@ export default function Facturas() {
                 <thead className="border-b border-slate-200 bg-slate-50 text-[10px] uppercase tracking-wide text-slate-500">
                   <tr>
                     {[
-                      "ID", "Fecha de factura", "Fecha y hora de carga", "Usuario que subio", "Proveedor", "RUC / Cédula",
+                      "ID", "Fecha de factura", "Usuario que subio", "Proveedor", "RUC / Cédula",
                       "N.º de factura", "Subtotal", "IVA", "Total", "Forma de pago", "Estado",
                       "Departamento", "Categoría", "Foto / nota de venta", "Revision", "Observaciones", "Tipo", "Acciones",
                     ].map((label, index) => (
                       <th
                         key={label}
-                        className={`${[4, 5, 6, 7, 8, 11, 16].includes(index) ? "hidden " : ""}whitespace-nowrap px-3 py-3`}
+                        className={`${[3, 4, 5, 6, 7, 10, 15].includes(index) ? "hidden " : ""}whitespace-nowrap px-3 py-3`}
                       >
                         {label}
                       </th>
@@ -1185,7 +1366,6 @@ export default function Facturas() {
                     <tr key={factura.id} className="hover:bg-slate-50">
                       <td className="px-3 py-3 font-bold text-slate-700">{factura.id}</td>
                       <td className="whitespace-nowrap px-3 py-3">{formatoFecha(factura.fechaFactura)}</td>
-                      <td className="whitespace-nowrap px-3 py-3 text-slate-500">{formatoFecha(factura.fechaCarga, true)}</td>
                       <td className="max-w-52 px-3 py-3 font-semibold text-slate-700">{factura.cargadoPor?.nombre || factura.cargadoPor?.usuario || "-"}</td>
                       <td className="hidden max-w-64 px-3 py-3 font-semibold text-slate-900"><span className="line-clamp-2" title={factura.proveedor || ""}>{factura.proveedor || "-"}</span></td>
                       <td className="hidden whitespace-nowrap px-3 py-3">{factura.identificacionProveedor}</td>
