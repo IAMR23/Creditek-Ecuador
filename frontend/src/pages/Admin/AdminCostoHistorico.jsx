@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import axios from "axios";
+import Select from "react-select";
 import Swal from "sweetalert2";
 import {
   FaPen,
@@ -9,7 +9,6 @@ import {
   FaTimes,
   FaTrash,
 } from "react-icons/fa";
-import { API_URL } from "../../../config";
 import { api } from "../../api/client";
 import { getHoyLocal } from "../../utils/dateUtils";
 
@@ -190,8 +189,8 @@ export default function CostosHistoricosCRUD() {
     try {
       setLoading(true);
       const [costosRes, modelosRes] = await Promise.all([
-        axios.get(`${API_URL}/costos`),
-        axios.get(`${API_URL}/modelos/activos`),
+        api.get("/costos"),
+        api.get("/modelos/activos"),
       ]);
       setCostos(costosRes.data);
       setModelos(modelosRes.data);
@@ -227,6 +226,31 @@ export default function CostosHistoricosCRUD() {
   const calculoIndicadores = useMemo(
     () => calcularIndicadores(form),
     [form],
+  );
+  const opcionesModelo = useMemo(
+    () =>
+      modelos
+        .map((modelo) => {
+          const dispositivo = modelo.dispositivoMarca?.dispositivo?.nombre || "";
+          const marca = modelo.dispositivoMarca?.marca?.nombre || "";
+          const detalle = [dispositivo, marca].filter(Boolean).join(" · ");
+
+          return {
+            value: String(modelo.id),
+            label: [modelo.nombre, detalle].filter(Boolean).join(" · "),
+            nombre: modelo.nombre,
+            detalle,
+          };
+        })
+        .sort((a, b) => a.nombre.localeCompare(b.nombre)),
+    [modelos],
+  );
+  const opcionModeloSeleccionada = useMemo(
+    () =>
+      opcionesModelo.find(
+        (opcion) => opcion.value === String(form.modeloId),
+      ) || null,
+    [form.modeloId, opcionesModelo],
   );
 
   const handleChange = (e) => {
@@ -403,6 +427,16 @@ export default function CostosHistoricosCRUD() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+
+    if (!form.modeloId) {
+      Swal.fire({
+        icon: "warning",
+        title: "Seleccione un modelo",
+        text: "Escriba y seleccione uno de los modelos activos.",
+      });
+      return;
+    }
+
     setSaving(true);
 
     try {
@@ -417,9 +451,9 @@ export default function CostosHistoricosCRUD() {
       };
 
       if (editId && !creaNuevoHistorico) {
-        await axios.put(`${API_URL}/costos/${editId}`, payload);
+        await api.put(`/costos/${editId}`, payload);
       } else {
-        await axios.post(`${API_URL}/costos`, payload);
+        await api.post("/costos", payload);
       }
 
       setIsModalOpen(false);
@@ -585,23 +619,62 @@ export default function CostosHistoricosCRUD() {
                 </div>
               )}
 
-              <label className="block">
-                <span className="mb-1 block text-sm font-medium text-gray-700">Modelo</span>
-                <select
-                  name="modeloId"
-                  value={form.modeloId}
-                  onChange={handleChange}
-                  className="w-full rounded border p-2"
-                  required
+              <div className="block">
+                <label
+                  htmlFor="costo-historico-modelo"
+                  className="mb-1 block text-sm font-medium text-gray-700"
                 >
-                  <option value="">Seleccione un modelo</option>
-                  {modelos.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.nombre}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  Modelo
+                </label>
+                <Select
+                  inputId="costo-historico-modelo"
+                  name="modeloId"
+                  options={opcionesModelo}
+                  value={opcionModeloSeleccionada}
+                  onChange={(opcion) =>
+                    setForm((actual) => ({
+                      ...actual,
+                      modeloId: opcion?.value || "",
+                    }))
+                  }
+                  isClearable
+                  isSearchable
+                  autoFocus={!editId}
+                  placeholder="Escriba para buscar un modelo activo..."
+                  noOptionsMessage={({ inputValue }) =>
+                    inputValue
+                      ? "No se encontraron modelos activos"
+                      : "No hay modelos activos disponibles"
+                  }
+                  formatOptionLabel={(opcion) => (
+                    <div>
+                      <div className="font-medium text-gray-900">
+                        {opcion.nombre}
+                      </div>
+                      {opcion.detalle && (
+                        <div className="text-xs text-gray-500">
+                          {opcion.detalle}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  styles={{
+                    control: (base, state) => ({
+                      ...base,
+                      minHeight: 42,
+                      borderColor: state.isFocused ? "#16a34a" : "#d1d5db",
+                      boxShadow: state.isFocused ? "0 0 0 1px #16a34a" : "none",
+                      ":hover": {
+                        borderColor: state.isFocused ? "#16a34a" : "#9ca3af",
+                      },
+                    }),
+                    menu: (base) => ({ ...base, zIndex: 60 }),
+                  }}
+                />
+                <p className="mt-1 text-xs text-gray-500">
+                  Puede buscar por modelo, tipo de dispositivo o marca.
+                </p>
+              </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <label className="block">

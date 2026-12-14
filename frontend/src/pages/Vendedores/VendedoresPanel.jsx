@@ -89,6 +89,12 @@ function VendedorPanel() {
           icon: <MdSupportAgent />,
           path: "/vendedor/tiktok",
         },
+        {
+          title: "Gastos",
+          desc: "Registra gastos con su evidencia",
+          icon: <MdReceiptLong />,
+          path: "/vendedor/gastos",
+        },
       ],
     },
     {

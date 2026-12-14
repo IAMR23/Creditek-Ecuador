@@ -8,6 +8,7 @@ jest.mock("../../models/ConciliacionModeloCelular", () => ({
 
 jest.mock("../../models/DetalleVenta", () => ({
   update: jest.fn(),
+  findAndCountAll: jest.fn(),
 }));
 
 jest.mock("../../services/auditoriaVentasPdfService", () => ({
@@ -39,6 +40,7 @@ const Usuario = require("../../models/Usuario");
 const UsuarioAgencia = require("../../models/UsuarioAgencia");
 const Venta = require("../../models/Venta");
 const Entrega = require("../../models/Entrega");
+const { Op } = require("sequelize");
 const {
   auditarVentasDesdeDirectorio,
   auditarVentasDesdeRegistros,
@@ -56,6 +58,88 @@ const {
   auditarVentasContadoContraCaja,
 } = require("../../services/auditoriaVentasCajaService");
 const controller = require("./auditoriaVentasController");
+
+describe("buscarVentasAuditoriaPaginadas", () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+    jest.clearAllMocks();
+  });
+
+  test("pagina los detalles y devuelve las columnas de auditoria", async () => {
+    const detalle = {
+      id: 501,
+      ventaId: 90,
+      modeloId: 7,
+      contrato: "CTR-90",
+      precioVenta: "120.00",
+      precioVendedor: "125.00",
+      precioUnitario: "120.00",
+      costo: 80,
+      margen: 40,
+      entrada: 10,
+      alcance: 2,
+      referenciaPdf: "IMEI-1",
+      precioVendedorPdf: 125,
+      entradaPdf: 10,
+      observacionDetalle: "Detalle",
+      modelo: { id: 7, nombre: "A1" },
+      dispositivoMarca: {
+        dispositivo: { id: 1, nombre: "CELULAR" },
+        marca: { id: 2, nombre: "MARCA" },
+      },
+      formaPago: { id: 1, nombre: "CONTADO" },
+      venta: {
+        id: 90,
+        fecha: "2026-12-14",
+        activo: true,
+        observacion: "Venta",
+        cliente: { id: 3, cliente: "Ana", cedula: "123", telefono: "099" },
+        origen: { id: 1, nombre: "Local" },
+        usuarioAgencia: {
+          id: 4,
+          usuario: { id: 5, nombre: "Vendedor" },
+          agencia: { id: 6, nombre: "Quito" },
+        },
+      },
+    };
+    DetalleVenta.findAndCountAll.mockResolvedValue({ count: 31, rows: [detalle] });
+    jest.spyOn(CostoHistorico, "findAll").mockResolvedValue([]);
+    const req = {
+      query: {
+        pagina: "2",
+        limite: "10",
+        nombre: "Ana",
+        cedula: "123",
+        telefono: "099",
+      },
+    };
+    const res = { json: jest.fn(), status: jest.fn() };
+    res.status.mockReturnValue(res);
+
+    await controller.buscarVentasAuditoriaPaginadas(req, res);
+
+    expect(DetalleVenta.findAndCountAll).toHaveBeenCalledWith(
+      expect.objectContaining({ limit: 10, offset: 10 }),
+    );
+    const consulta = DetalleVenta.findAndCountAll.mock.calls[0][0];
+    const clienteInclude = consulta.include[0].include.find(
+      (include) => include.as === "cliente",
+    );
+    expect(clienteInclude.required).toBe(true);
+    expect(clienteInclude.where[Op.and]).toEqual([
+      { cliente: { [Op.iLike]: "%Ana%" } },
+      { cedula: { [Op.iLike]: "%123%" } },
+      { telefono: { [Op.iLike]: "%099%" } },
+    ]);
+    expect(res.json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ok: true,
+        ventas: [expect.objectContaining({ id: 90, cedula: "123", contrato: "CTR-90" })],
+        paginacion: { pagina: 2, limite: 10, total: 31, totalPaginas: 4 },
+      }),
+    );
+  });
+});
 
 describe("precio de carga historico en ventas auditoria", () => {
   afterEach(() => {

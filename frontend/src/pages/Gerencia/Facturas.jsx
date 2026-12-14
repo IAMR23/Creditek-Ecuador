@@ -440,6 +440,7 @@ export default function Facturas() {
   const [zoomFoto, setZoomFoto] = useState(1);
   const [rotacionFoto, setRotacionFoto] = useState(0);
   const [guardandoRotacion, setGuardandoRotacion] = useState(false);
+  const [cambiandoRevisionId, setCambiandoRevisionId] = useState(null);
   const [facturaEditando, setFacturaEditando] = useState(null);
   const [edicion, setEdicion] = useState(edicionInicial);
   const [guardandoEdicion, setGuardandoEdicion] = useState(false);
@@ -698,7 +699,7 @@ export default function Facturas() {
     setFormaPagoFoto(FORMAS_PAGO_FOTO.includes(factura.formaPago) ? factura.formaPago : "");
   };
 
-  const verFoto = async (factura) => {
+  const verFoto = (factura) => {
     setZoomFoto(1);
     setRotacionFoto(0);
     setFotoVista({
@@ -712,12 +713,19 @@ export default function Facturas() {
       url: resolverEnlaceFoto(factura.enlaceFoto),
       titulo: factura.numeroFactura ? `Factura ${factura.numeroFactura}` : `Factura #${factura.id}`,
     });
+  };
+
+  const alternarRevision = async (factura) => {
+    if (!factura.enlaceFoto || cambiandoRevisionId !== null) return;
+    setCambiandoRevisionId(factura.id);
     try {
       const { data } = await api.patch(`${API_BASE}/${factura.id}/revisada`);
       setFacturas((current) => current.map((item) =>
         item.id === factura.id ? { ...item, ...data.factura } : item));
     } catch (error) {
       await Swal.fire("No se pudo cambiar el estado de revisión", mensajeError(error), "warning");
+    } finally {
+      setCambiandoRevisionId(null);
     }
   };
 
@@ -1167,14 +1175,21 @@ export default function Facturas() {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[2160px] text-left text-xs">
+              <table className="w-full min-w-[1500px] text-left text-xs">
                 <thead className="border-b border-slate-200 bg-slate-50 text-[10px] uppercase tracking-wide text-slate-500">
                   <tr>
                     {[
                       "ID", "Fecha de factura", "Fecha y hora de carga", "Usuario que subio", "Proveedor", "RUC / Cédula",
                       "N.º de factura", "Subtotal", "IVA", "Total", "Forma de pago", "Estado",
                       "Departamento", "Categoría", "Foto / nota de venta", "Revision", "Observaciones", "Tipo", "Acciones",
-                    ].map((label) => <th key={label} className="whitespace-nowrap px-3 py-3">{label}</th>)}
+                    ].map((label, index) => (
+                      <th
+                        key={label}
+                        className={`${[4, 5, 6, 7, 8, 11, 16].includes(index) ? "hidden " : ""}whitespace-nowrap px-3 py-3`}
+                      >
+                        {label}
+                      </th>
+                    ))}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -1184,14 +1199,14 @@ export default function Facturas() {
                       <td className="whitespace-nowrap px-3 py-3">{formatoFecha(factura.fechaFactura)}</td>
                       <td className="whitespace-nowrap px-3 py-3 text-slate-500">{formatoFecha(factura.fechaCarga, true)}</td>
                       <td className="max-w-52 px-3 py-3 font-semibold text-slate-700">{factura.cargadoPor?.nombre || factura.cargadoPor?.usuario || "-"}</td>
-                      <td className="max-w-64 px-3 py-3 font-semibold text-slate-900"><span className="line-clamp-2" title={factura.proveedor || ""}>{factura.proveedor || "-"}</span></td>
-                      <td className="whitespace-nowrap px-3 py-3">{factura.identificacionProveedor}</td>
-                      <td className="whitespace-nowrap px-3 py-3 font-medium">{factura.numeroFactura}</td>
-                      <td className="whitespace-nowrap px-3 py-3 text-right">{formatoMonto(factura.subtotal)}</td>
-                      <td className="whitespace-nowrap px-3 py-3 text-right">{formatoMonto(factura.iva)}</td>
+                      <td className="hidden max-w-64 px-3 py-3 font-semibold text-slate-900"><span className="line-clamp-2" title={factura.proveedor || ""}>{factura.proveedor || "-"}</span></td>
+                      <td className="hidden whitespace-nowrap px-3 py-3">{factura.identificacionProveedor}</td>
+                      <td className="hidden whitespace-nowrap px-3 py-3 font-medium">{factura.numeroFactura}</td>
+                      <td className="hidden whitespace-nowrap px-3 py-3 text-right">{formatoMonto(factura.subtotal)}</td>
+                      <td className="hidden whitespace-nowrap px-3 py-3 text-right">{formatoMonto(factura.iva)}</td>
                       <td className="whitespace-nowrap px-3 py-3 text-right font-bold text-slate-900">{formatoMonto(factura.total)}</td>
                       <td className="px-3 py-3">{factura.formaPago}</td>
-                      <td className="px-3 py-3"><span className="inline-flex rounded-full bg-blue-100 px-2 py-1 text-[10px] font-bold text-blue-700">{factura.estado}</span></td>
+                      <td className="hidden px-3 py-3"><span className="inline-flex rounded-full bg-blue-100 px-2 py-1 text-[10px] font-bold text-blue-700">{factura.estado}</span></td>
                       <td className="px-3 py-3"><span className="inline-flex rounded-full bg-amber-100 px-2 py-1 text-[10px] font-bold text-amber-800">{factura.departamento || "LOGISTICA"}</span></td>
                       <td className="px-3 py-3"><span className="inline-flex rounded-full bg-violet-100 px-2 py-1 text-[10px] font-bold text-violet-800">{ETIQUETAS_CATEGORIA[factura.categoria] || "Sin categoría"}</span></td>
                       <td className="px-3 py-3">
@@ -1220,15 +1235,27 @@ export default function Facturas() {
                       <td className="px-3 py-3">
                         {!factura.enlaceFoto ? (
                           <span className="text-slate-400">-</span>
-                        ) : factura.revisada ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-1 text-[10px] font-bold text-emerald-700" title={factura.revisadaAt ? formatoFecha(factura.revisadaAt, true) : ""}>
-                            <CheckCircle2 size={12} /> Revisada
-                          </span>
                         ) : (
-                          <span className="inline-flex rounded-full bg-amber-100 px-2 py-1 text-[10px] font-bold text-amber-800">Pendiente</span>
+                          <button
+                            type="button"
+                            disabled={cambiandoRevisionId !== null}
+                            onClick={() => alternarRevision(factura)}
+                            aria-pressed={Boolean(factura.revisada)}
+                            title={factura.revisada
+                              ? `Cambiar a pendiente${factura.revisadaAt ? ` · Revisada ${formatoFecha(factura.revisadaAt, true)}` : ""}`
+                              : "Cambiar a revisada"}
+                            className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-[10px] font-bold transition disabled:cursor-wait disabled:opacity-60 ${factura.revisada
+                              ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-200"
+                              : "bg-amber-100 text-amber-800 hover:bg-amber-200"}`}
+                          >
+                            {cambiandoRevisionId === factura.id
+                              ? <RefreshCw size={12} className="animate-spin" />
+                              : factura.revisada ? <CheckCircle2 size={12} /> : null}
+                            {factura.revisada ? "Revisada" : "Pendiente"}
+                          </button>
                         )}
                       </td>
-                      <td className="max-w-72 px-3 py-3 text-slate-600"><span className="line-clamp-2" title={factura.observaciones || ""}>{factura.observaciones || "-"}</span></td>
+                      <td className="hidden max-w-72 px-3 py-3 text-slate-600"><span className="line-clamp-2" title={factura.observaciones || ""}>{factura.observaciones || "-"}</span></td>
                       <td className="px-3 py-3"><span className="inline-flex rounded bg-teal-50 px-2 py-1 text-[10px] font-bold text-teal-700">{factura.tipo}</span></td>
                       <td className="px-3 py-3">
                         <div className="flex items-center gap-2 whitespace-nowrap">

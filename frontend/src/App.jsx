@@ -52,6 +52,7 @@ import EntregasPendientes from "./pages/Logistica/EntregasPendientes";
 import EntregasAuditoria from "./pages/Auditoria/EntregasAuditoria";
 import EntregaAuditoria from "./pages/Auditoria/EntregaAuditoria";
 import VentasAuditoria from "./pages/Auditoria/VentasAuditoria";
+import BuscarVentaAuditoria from "./pages/Auditoria/BuscarVentaAuditoria";
 import MarketingVentasAgencia from "./pages/Marketing/MarketingVentasAgencia";
 import Goleadores from "./pages/Marketing/Goleadores";
 import CostoVentaMarketing from "./pages/Marketing/CostoVentaMarketing";
@@ -60,6 +61,8 @@ import PautasMarketing from "./pages/Marketing/PautasMarketing";
 import CrearVentaCompleta from "./pages/Vendedores/CrearVentaCompleta";
 import EditarVentaCompletaAuditoria from "./pages/Vendedores/EditarVentaCompletaAuditoria";
 import Postulaciones from "./pages/DesarrolloOrganizacional/Postulaciones";
+import ControlCaja from "./pages/DesarrolloOrganizacional/ControlCaja";
+import Gastos from "./pages/Vendedores/Gastos";
 import EditarVentaCompletaVendedores from "./pages/Vendedores/EditarVentaCompletaVendedores";
 import CrearEntregaCompleta from "./pages/Vendedores/CrearEntregaCompleta";
 import EditarEntregaCompleta from "./pages/Vendedores/EditarEntregaCompleta";
@@ -579,11 +582,13 @@ function App() {
                   element={protect(<EntregaAuditoria />, "/entregas-auditoria")}
                 />
                 <Route path="ventas-auditoria" element={protect(<VentasAuditoria />, "/ventas-auditoria")} />
+                <Route path="buscar-venta-auditoria" element={protect(<BuscarVentaAuditoria />, "/buscar-venta-auditoria")} />
                 <Route
                   path="ventas-auditoria/:id"
                   element={protect(<EditarVentaCompletaAuditoria />, "/ventas-auditoria")}
                 />
                 <Route path="postulaciones" element={protect(<Postulaciones />, "/postulaciones")} />
+                <Route path="desarrollo-organizacional/control-caja" element={protect(<ControlCaja />, "/desarrollo-organizacional/control-caja")} />
                 <Route path="permisos" element={protect(<Permisos />, "/permisos")} />
                 <Route
                   path="asignar-permisos"
@@ -758,6 +763,7 @@ function App() {
                 )}
               />
               <Route path="vendedor-panel" element={protect(<VendedorPanel />, "/vendedor-panel")} />
+              <Route path="vendedor/gastos" element={protect(<Gastos />, "/vendedor/gastos")} />
               <Route
                 path="vendedor/stock-por-agencias"
                 element={protect(<StockPorAgencias />, "/vendedor/stock-por-agencias")}

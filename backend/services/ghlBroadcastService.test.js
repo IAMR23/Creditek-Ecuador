@@ -431,6 +431,157 @@ describe("ghlBroadcastService", () => {
     ]);
   });
 
+  test("marca como no leida la conversacion devuelta por el envio", async () => {
+    const requestGhl = jest.fn().mockResolvedValue({ success: true });
+
+    const conversationId = await service.markBroadcastConversationUnread({
+      client: { client: true },
+      config: { locationId: "location-1" },
+      conversationId: "conversation-1",
+      contactId: "contact-1",
+      executeRequest: requestGhl,
+    });
+
+    expect(conversationId).toBe("conversation-1");
+    expect(requestGhl).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      method: "PUT",
+      url: "/conversations/conversation-1",
+      data: { locationId: "location-1", unreadCount: 1 },
+      maxRetries: 2,
+    }));
+  });
+
+  test("busca por contacto cuando el proveedor no devuelve conversationId", async () => {
+    const requestGhl = jest.fn()
+      .mockResolvedValueOnce({ conversations: [{ id: "conversation-sms", lastMessageType: "TYPE_SMS" }] })
+      .mockResolvedValueOnce({ success: true });
+
+    await service.markBroadcastConversationUnread({
+      client: {},
+      config: { locationId: "location-1" },
+      contactId: "contact-1",
+      executeRequest: requestGhl,
+    });
+
+    expect(requestGhl).toHaveBeenNthCalledWith(1, expect.anything(), expect.objectContaining({
+      method: "GET",
+      url: "/conversations/search",
+      params: { locationId: "location-1", contactId: "contact-1", limit: 100 },
+    }));
+    expect(requestGhl).toHaveBeenNthCalledWith(2, expect.anything(), expect.objectContaining({
+      method: "PUT",
+      url: "/conversations/conversation-sms",
+      data: { locationId: "location-1", unreadCount: 1 },
+    }));
+  });
+
+  test("resuelve Proceso de ventas y Whatsapp sin depender de mayusculas o tildes", async () => {
+    const target = await service.resolveBroadcastOpportunityTarget({
+      client: {},
+      config: { locationId: "location-1" },
+      pipelineLoader: jest.fn().mockResolvedValue([
+        {
+          id: "pipeline-ventas",
+          name: "PROCESO DE VENTAS",
+          stages: [
+            { id: "stage-otra", name: "Otra" },
+            { id: "stage-whatsapp", name: "WhatsApp" },
+          ],
+        },
+      ]),
+    });
+
+    expect(target).toEqual({
+      pipelineId: "pipeline-ventas",
+      pipelineStageId: "stage-whatsapp",
+      pipelineName: "PROCESO DE VENTAS",
+      stageName: "WhatsApp",
+    });
+  });
+
+  test("no mueve el contacto cuando ya tiene una oportunidad en cualquier pipeline", async () => {
+    const requestGhl = jest.fn();
+    const opportunityLoader = jest.fn().mockResolvedValue([
+      { id: "opportunity-other", pipelineId: "pipeline-other" },
+      { id: "opportunity-1", pipelineId: "pipeline-ventas", status: "won" },
+    ]);
+
+    const result = await service.upsertBroadcastOpportunity({
+      client: {},
+      config: { locationId: "location-1" },
+      target: { pipelineId: "pipeline-ventas", pipelineStageId: "stage-whatsapp" },
+      contactId: "contact-1",
+      contactName: "Cliente Uno",
+      opportunityLoader,
+      executeRequest: requestGhl,
+    });
+
+    expect(result).toEqual({
+      action: "skipped",
+      reason: "existing_pipeline",
+      opportunityId: "opportunity-other",
+      pipelineId: "pipeline-other",
+    });
+    expect(requestGhl).not.toHaveBeenCalled();
+  });
+
+  test("crea una oportunidad cuando el contacto aun no esta en Proceso de ventas", async () => {
+    const requestGhl = jest.fn().mockResolvedValue({ opportunity: { id: "opportunity-new" } });
+
+    const result = await service.upsertBroadcastOpportunity({
+      client: {},
+      config: { locationId: "location-1" },
+      target: { pipelineId: "pipeline-ventas", pipelineStageId: "stage-whatsapp" },
+      contactId: "contact-1",
+      contactName: "Cliente Uno",
+      opportunityLoader: jest.fn().mockResolvedValue([]),
+      executeRequest: requestGhl,
+    });
+
+    expect(result).toEqual({ action: "created", opportunityId: "opportunity-new" });
+    expect(requestGhl).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      method: "POST",
+      url: "/opportunities",
+      data: {
+        pipelineId: "pipeline-ventas",
+        pipelineStageId: "stage-whatsapp",
+        locationId: "location-1",
+        contactId: "contact-1",
+        name: "Cliente Uno",
+        status: "open",
+      },
+      maxRetries: 2,
+    }));
+  });
+
+  test("no mueve la oportunidad creada en paralelo cuando HighLevel evita duplicados", async () => {
+    const duplicateError = Object.assign(new Error("duplicada"), {
+      upstreamData: {
+        code: "OPPORTUNITY_NO_DUPLICATE",
+        meta: { existingId: "opportunity-existing" },
+      },
+    });
+    const requestGhl = jest.fn().mockRejectedValueOnce(duplicateError);
+
+    const result = await service.upsertBroadcastOpportunity({
+      client: {},
+      config: { locationId: "location-1" },
+      target: { pipelineId: "pipeline-ventas", pipelineStageId: "stage-whatsapp" },
+      contactId: "contact-1",
+      contactName: "Cliente Uno",
+      opportunityLoader: jest.fn().mockResolvedValue([]),
+      executeRequest: requestGhl,
+    });
+
+    expect(result).toEqual({
+      action: "skipped",
+      reason: "existing_pipeline",
+      opportunityId: "opportunity-existing",
+      pipelineId: "pipeline-ventas",
+    });
+    expect(requestGhl).toHaveBeenCalledTimes(1);
+  });
+
   test("envia cada mensaje con la instancia asignada de Message Hub", async () => {
     const previousInterval = process.env.GHL_BROADCAST_INTERVAL_MS;
     process.env.GHL_BROADCAST_INTERVAL_MS = "0";

@@ -4,11 +4,14 @@ const Ejecucion = require("../models/GhlDifusionEjecucion");
 const Detalle = require("../models/GhlDifusionEjecucionDetalle");
 const {
   getMessageHubProvider,
+  markBroadcastConversationUnread,
   normalizeInstanceIndexes,
   normalizeMessageImages,
   normalizeMessages,
   previewBroadcast,
+  resolveBroadcastOpportunityTarget,
   resolveExternalRecipients,
+  upsertBroadcastOpportunity,
 } = require("./ghlBroadcastService");
 const { requestGhl, toId } = require("./ghlService");
 const { publicImageUrl } = require("./ghlBroadcastMediaService");
@@ -290,6 +293,10 @@ async function refreshExecution(executionId, now = new Date(), dependencies = {}
 async function processBatch(executionId, now = new Date(), dependencies = {}) {
   const executeRequest = dependencies.requestGhl || requestGhl;
   const providerLoader = dependencies.getMessageHubProvider || getMessageHubProvider;
+  const markUnread = dependencies.markBroadcastConversationUnread || markBroadcastConversationUnread;
+  const resolveOpportunityTarget = dependencies.resolveBroadcastOpportunityTarget
+    || resolveBroadcastOpportunityTarget;
+  const upsertOpportunity = dependencies.upsertBroadcastOpportunity || upsertBroadcastOpportunity;
   const detailModel = dependencies.Detalle || Detalle;
   const claimed = await claimBatch(executionId, now, dependencies);
   if (!claimed) return null;
@@ -303,6 +310,16 @@ async function processBatch(executionId, now = new Date(), dependencies = {}) {
     hubError = error;
   }
   const providerId = hub ? toId(hub.provider?._id || hub.provider?.id) : "";
+  let opportunityTargetPromise = null;
+  const loadOpportunityTarget = () => {
+    if (!opportunityTargetPromise) {
+      opportunityTargetPromise = resolveOpportunityTarget({
+        client: hub.client,
+        config: hub.config,
+      });
+    }
+    return opportunityTargetPromise;
+  };
 
   for (const detail of claimed.details) {
     if (claimed.execution.tagName === "clientes piso") {
@@ -350,6 +367,40 @@ async function processBatch(executionId, now = new Date(), dependencies = {}) {
           messageId: toId(payload?.messageId || payload?.data?.messageId) || null,
           sendError: null,
         };
+        try {
+          await markUnread({
+            client: hub.client,
+            config: hub.config,
+            conversationId: payload?.conversationId || payload?.data?.conversationId,
+            contactId: detail.contactId,
+            executeRequest,
+          });
+        } catch (error) {
+          console.error("[GHL_BROADCAST] UNREAD_ERROR", {
+            executionId: String(claimed.execution.id),
+            contactId: detail.contactId,
+            code: error.code || "GHL_BROADCAST_UNREAD_ERROR",
+            message: error.message || "No se pudo marcar la conversacion como no leida",
+          });
+        }
+        try {
+          const target = await loadOpportunityTarget();
+          await upsertOpportunity({
+            client: hub.client,
+            config: hub.config,
+            target,
+            contactId: detail.contactId,
+            contactName: detail.contactName,
+            executeRequest,
+          });
+        } catch (error) {
+          console.error("[GHL_BROADCAST] OPPORTUNITY_ERROR", {
+            executionId: String(claimed.execution.id),
+            contactId: detail.contactId,
+            code: error.code || "GHL_BROADCAST_OPPORTUNITY_ERROR",
+            message: error.message || "No se pudo ubicar el contacto en Proceso de ventas / Whatsapp",
+          });
+        }
       } catch (error) {
         sendResult = { estado: "failed", sendError: error.message || "No se pudo enviar" };
       }

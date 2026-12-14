@@ -55,6 +55,232 @@ const {
   esProcesoCompletoRegistrado,
 } = require("../../utils/procesoLlamadaEntrega");
 
+const construirRangoFechaAuditoria = (fechaInicio, fechaFin) => {
+  if (fechaInicio && fechaFin) {
+    return {
+      [Op.between]: [
+        new Date(`${fechaInicio}T00:00:00`),
+        new Date(`${fechaFin}T23:59:59`),
+      ],
+    };
+  }
+  if (fechaInicio) return { [Op.gte]: new Date(`${fechaInicio}T00:00:00`) };
+  if (fechaFin) return { [Op.lte]: new Date(`${fechaFin}T23:59:59`) };
+  return null;
+};
+
+exports.buscarVentasAuditoriaPaginadas = async (req, res) => {
+  try {
+    const {
+      fechaInicio,
+      fechaFin,
+      agenciaId,
+      vendedorId,
+      modeloId,
+      cierreCaja,
+      origenId,
+      dispositivoId,
+      estado,
+    } = req.query;
+    const pagina = Math.max(Number.parseInt(req.query.pagina, 10) || 1, 1);
+    const limite = Math.min(
+      Math.max(Number.parseInt(req.query.limite, 10) || 25, 10),
+      100,
+    );
+    const busqueda = String(req.query.busqueda || "").trim().slice(0, 100);
+    const nombre = String(req.query.nombre || "").trim().slice(0, 100);
+    const cedula = String(req.query.cedula || "").trim().slice(0, 30);
+    const telefono = String(req.query.telefono || "").trim().slice(0, 30);
+
+    if (fechaInicio && fechaFin && fechaInicio > fechaFin) {
+      return res.status(400).json({
+        ok: false,
+        message: "fechaInicio no puede ser mayor que fechaFin",
+      });
+    }
+
+    const whereVenta = {};
+    const rangoFecha = construirRangoFechaAuditoria(fechaInicio, fechaFin);
+    if (rangoFecha) whereVenta.fecha = rangoFecha;
+
+    const estadoActivo = normalizarEstadoActivo(estado);
+    if (estadoActivo !== null) whereVenta.activo = estadoActivo;
+    if (origenId && origenId !== "todos") whereVenta.origenId = origenId;
+
+    const whereDetalle = {};
+    if (cierreCaja && cierreCaja !== "todos") whereDetalle.cierreCaja = cierreCaja;
+    if (modeloId && modeloId !== "todos") whereDetalle.modeloId = modeloId;
+
+    const filtrosCliente = [];
+    if (nombre) filtrosCliente.push({ cliente: { [Op.iLike]: `%${nombre}%` } });
+    if (cedula) filtrosCliente.push({ cedula: { [Op.iLike]: `%${cedula}%` } });
+    if (telefono) {
+      filtrosCliente.push({ telefono: { [Op.iLike]: `%${telefono}%` } });
+    }
+    if (busqueda) {
+      filtrosCliente.push({
+        [Op.or]: [
+            { cliente: { [Op.iLike]: `%${busqueda}%` } },
+            { cedula: { [Op.iLike]: `%${busqueda}%` } },
+            { telefono: { [Op.iLike]: `%${busqueda}%` } },
+        ],
+      });
+    }
+    const whereCliente = filtrosCliente.length
+      ? { [Op.and]: filtrosCliente }
+      : undefined;
+
+    const { count, rows } = await DetalleVenta.findAndCountAll({
+      where: whereDetalle,
+      attributes: [
+        "id",
+        "ventaId",
+        "modeloId",
+        "precioUnitario",
+        "precioVenta",
+        "precioVendedor",
+        "entrada",
+        "margen",
+        "costo",
+        "alcance",
+        "contrato",
+        "cierreCaja",
+        "formaPagoId",
+        "observacionDetalle",
+        "referenciaPdf",
+        "precioVendedorPdf",
+        "entradaPdf",
+      ],
+      include: [
+        {
+          model: Venta,
+          as: "venta",
+          required: true,
+          where: whereVenta,
+          attributes: [
+            "id",
+            "usuarioAgenciaId",
+            "clienteId",
+            "fecha",
+            "validada",
+            "observacion",
+            "comentarioAuditoria",
+            "activo",
+            "semana",
+            "createdAt",
+          ],
+          include: [
+            {
+              model: Cliente,
+              as: "cliente",
+              required: Boolean(whereCliente),
+              where: whereCliente,
+              attributes: ["id", "cedula", "cliente", "telefono"],
+            },
+            {
+              model: Origen,
+              as: "origen",
+              attributes: ["id", "nombre"],
+            },
+            {
+              model: UsuarioAgencia,
+              as: "usuarioAgencia",
+              required:
+                (agenciaId && agenciaId !== "todas") ||
+                (vendedorId && vendedorId !== "todos"),
+              attributes: ["id"],
+              include: [
+                {
+                  model: Usuario,
+                  as: "usuario",
+                  required: Boolean(vendedorId && vendedorId !== "todos"),
+                  where:
+                    vendedorId && vendedorId !== "todos"
+                      ? { id: vendedorId }
+                      : undefined,
+                  attributes: ["id", "nombre"],
+                },
+                {
+                  model: Agencia,
+                  as: "agencia",
+                  required: Boolean(agenciaId && agenciaId !== "todas"),
+                  where:
+                    agenciaId && agenciaId !== "todas"
+                      ? { id: agenciaId }
+                      : undefined,
+                  attributes: ["id", "nombre"],
+                },
+              ],
+            },
+          ],
+        },
+        { model: Modelo, as: "modelo", attributes: ["id", "nombre"] },
+        {
+          model: DispositivoMarca,
+          as: "dispositivoMarca",
+          required: Boolean(dispositivoId && dispositivoId !== "todos"),
+          attributes: ["id"],
+          include: [
+            {
+              model: Dispositivo,
+              as: "dispositivo",
+              required: Boolean(dispositivoId && dispositivoId !== "todos"),
+              where:
+                dispositivoId && dispositivoId !== "todos"
+                  ? { id: dispositivoId }
+                  : undefined,
+              attributes: ["id", "nombre"],
+            },
+            { model: Marca, as: "marca", attributes: ["id", "nombre"] },
+          ],
+        },
+        { model: FormaPago, as: "formaPago", attributes: ["id", "nombre"] },
+      ],
+      order: [
+        [{ model: Venta, as: "venta" }, "fecha", "DESC"],
+        ["id", "DESC"],
+      ],
+      limit: limite,
+      offset: (pagina - 1) * limite,
+    });
+
+    await exports.aplicarPreciosHistoricosAuditoria(
+      rows.map((detalle) => ({
+        fecha: detalle.venta?.fecha,
+        detalleVenta: [detalle],
+      })),
+    );
+
+    const ventas = rows.flatMap((detalle) => {
+      const venta = detalle.venta?.toJSON
+        ? detalle.venta.toJSON()
+        : { ...(detalle.venta || {}) };
+      const detallePlano = detalle.toJSON ? detalle.toJSON() : { ...detalle };
+      detallePlano.precioCargaAuditoria = detalle.precioCargaAuditoria;
+      delete detallePlano.venta;
+      return exports.formatearReporte([{ ...venta, detalleVenta: [detallePlano] }]);
+    });
+    const total = Number(count) || 0;
+
+    return res.json({
+      ok: true,
+      ventas,
+      paginacion: {
+        pagina,
+        limite,
+        total,
+        totalPaginas: Math.max(Math.ceil(total / limite), 1),
+      },
+    });
+  } catch (error) {
+    console.error("Error buscando ventas paginadas para auditoria:", error);
+    return res.status(500).json({
+      ok: false,
+      message: "No se pudieron consultar las ventas",
+    });
+  }
+};
+
 exports.obtenerReporteAuditoria = async ({
   fechaInicio,
   fechaFin,

@@ -270,8 +270,17 @@ describe("ghlBroadcastQueueService", () => {
         .mockResolvedValueOnce(0),
     };
     const requestGhl = jest.fn()
-      .mockResolvedValueOnce({ messageId: "message-1" })
+      .mockResolvedValueOnce({ messageId: "message-1", conversationId: "conversation-1" })
       .mockResolvedValueOnce({ tags: ["regestion"] });
+    const markBroadcastConversationUnread = jest.fn().mockResolvedValue("conversation-1");
+    const resolveBroadcastOpportunityTarget = jest.fn().mockResolvedValue({
+      pipelineId: "pipeline-ventas",
+      pipelineStageId: "stage-whatsapp",
+    });
+    const upsertBroadcastOpportunity = jest.fn().mockResolvedValue({
+      action: "created",
+      opportunityId: "opportunity-1",
+    });
     const transaction = (callback) => callback({ LOCK: { UPDATE: "UPDATE" } });
 
     await service.processBatch(12, now, {
@@ -279,8 +288,12 @@ describe("ghlBroadcastQueueService", () => {
       Detalle,
       transaction,
       requestGhl,
+      markBroadcastConversationUnread,
+      resolveBroadcastOpportunityTarget,
+      upsertBroadcastOpportunity,
       getMessageHubProvider: async () => ({
         client: {},
+        config: { locationId: "location-1" },
         provider: { id: "provider" },
       }),
     });
@@ -296,6 +309,26 @@ describe("ghlBroadcastQueueService", () => {
     expect(requestGhl).toHaveBeenNthCalledWith(2, expect.anything(), expect.objectContaining({
       url: "/contacts/c1/tags",
       data: { tags: ["regestion"] },
+    }));
+    expect(markBroadcastConversationUnread).toHaveBeenCalledWith(expect.objectContaining({
+      config: { locationId: "location-1" },
+      contactId: "c1",
+      conversationId: "conversation-1",
+      executeRequest: requestGhl,
+    }));
+    expect(resolveBroadcastOpportunityTarget).toHaveBeenCalledWith({
+      client: {},
+      config: { locationId: "location-1" },
+    });
+    expect(upsertBroadcastOpportunity).toHaveBeenCalledWith(expect.objectContaining({
+      config: { locationId: "location-1" },
+      target: {
+        pipelineId: "pipeline-ventas",
+        pipelineStageId: "stage-whatsapp",
+      },
+      contactId: "c1",
+      contactName: "Uno",
+      executeRequest: requestGhl,
     }));
     expect(Detalle.update).toHaveBeenCalledWith(expect.objectContaining({
       estado: "sent",

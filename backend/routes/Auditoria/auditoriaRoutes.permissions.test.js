@@ -16,3 +16,16 @@ describe("permisos de Power BI", () => {
     );
   });
 });
+
+describe("permisos del buscador de ventas", () => {
+  test("protege la consulta paginada con el permiso Auditoria", () => {
+    const source = fs.readFileSync(
+      path.join(__dirname, "auditoriaRoutes.js"),
+      "utf8",
+    );
+
+    expect(source).toMatch(
+      /router\.get\(\s*"\/ventas\/buscar",\s*accesoAuditoria,\s*auditoriaVentasController\.buscarVentasAuditoriaPaginadas,?\s*\)/,
+    );
+  });
+});

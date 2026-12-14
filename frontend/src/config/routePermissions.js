@@ -124,9 +124,11 @@ export const ROUTE_PERMISSIONS = {
 
   "/entregas-auditoria": "Auditoria",
   "/ventas-auditoria": "Auditoria",
+  "/buscar-venta-auditoria": "Auditoria",
   "/lista-precios": "Catalogos",
 
   "/postulaciones": "Desarrollo Organizacional",
+  "/desarrollo-organizacional/control-caja": "Desarrollo Organizacional",
 
   "/sistemas/tareas": "Sistemas",
   "/sistemas/tickets": "Sistemas",
@@ -160,6 +162,7 @@ export const ROUTE_PERMISSIONS = {
   "/vendedor-panel": VENDEDOR_PERMISSION,
   "/vendedor/stock-por-agencias": VENDEDOR_PERMISSION,
   "/vendedor/tiktok": VENDEDOR_PERMISSION,
+  "/vendedor/gastos": VENDEDOR_PERMISSION,
   "/capacitacion": VENDEDOR_PERMISSION,
   "/mis-ventas": VENDEDOR_PERMISSION,
   "/registrar-clientes-venta": VENDEDOR_PERMISSION,
@@ -185,6 +188,7 @@ export const SYSTEM_ROUTES = SIDEBAR_SECTION_PERMISSIONS;
 
 // El permiso de sección no sustituye el rol requerido por estas pantallas.
 export const ROUTE_ALLOWED_ROLES = {
+  "/desarrollo-organizacional/control-caja": ["admin", "administrador"],
   "/logistica-panel": ["repartidor"],
   "/logistica-panel/combustible": ["repartidor"],
   "/logistica-panel/facturas": ["repartidor"],

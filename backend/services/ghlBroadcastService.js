@@ -1,10 +1,12 @@
 const {
   createGhlClient,
   extractContacts,
+  fetchOpportunitiesByContact,
   fetchOpportunitiesByStatus,
   fetchContactsByIdsInBatches,
   fetchPipelines,
   getOpportunityContactId,
+  getOpportunityPipelineId,
   getGhlConfig,
   requestGhl,
   toId,
@@ -13,6 +15,8 @@ const { normalizeStoredImageUrl, publicImageUrl } = require("./ghlBroadcastMedia
 
 const CONTACTS_VERSION = process.env.GHL_CONTACTS_API_VERSION || "2021-07-28";
 const MESSAGE_HUB_VERSION = "v3";
+const DEFAULT_BROADCAST_PIPELINE_NAME = "Proceso de ventas";
+const DEFAULT_BROADCAST_STAGE_NAME = "Whatsapp";
 const DEFAULT_PAGE_SIZE = 25;
 const MAX_PAGE_SIZE = 100;
 const MAX_RECIPIENTS = 100;
@@ -957,6 +961,183 @@ const previewBroadcast = async (input = {}, dependencies = {}) => {
 
 const wait = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 
+const conversationsFromPayload = (payload) => {
+  if (Array.isArray(payload?.conversations)) return payload.conversations;
+  if (Array.isArray(payload?.data?.conversations)) return payload.data.conversations;
+  return [];
+};
+
+const markBroadcastConversationUnread = async ({
+  client,
+  config,
+  conversationId,
+  contactId,
+  executeRequest = requestGhl,
+}) => {
+  let resolvedConversationId = toId(conversationId);
+
+  if (!resolvedConversationId) {
+    const payload = await executeRequest(client, {
+      method: "GET",
+      url: "/conversations/search",
+      headers: { Version: MESSAGE_HUB_VERSION },
+      params: {
+        locationId: config.locationId,
+        contactId,
+        limit: 100,
+      },
+      maxRetries: 2,
+    });
+    const conversations = conversationsFromPayload(payload);
+    const phoneConversation = conversations.find((conversation) =>
+      [conversation?.type, conversation?.lastMessageType]
+        .map((value) => compactString(value).toUpperCase())
+        .some((value) => value.includes("PHONE") || value.includes("SMS")));
+    resolvedConversationId = toId(
+      phoneConversation?.id ||
+      phoneConversation?._id ||
+      conversations[0]?.id ||
+      conversations[0]?._id,
+    );
+  }
+
+  if (!resolvedConversationId) {
+    throw createError(
+      "GHL no devolvio una conversacion para marcar como no leida",
+      "GHL_BROADCAST_CONVERSATION_NOT_FOUND",
+      502,
+    );
+  }
+
+  await executeRequest(client, {
+    method: "PUT",
+    url: `/conversations/${encodeURIComponent(resolvedConversationId)}`,
+    headers: { Version: MESSAGE_HUB_VERSION, "Content-Type": "application/json" },
+    data: {
+      locationId: config.locationId,
+      unreadCount: 1,
+    },
+    maxRetries: 2,
+  });
+
+  return resolvedConversationId;
+};
+
+const resolveBroadcastOpportunityTarget = async ({
+  client,
+  config,
+  pipelineLoader = fetchPipelines,
+  pipelineName = process.env.GHL_BROADCAST_PIPELINE_NAME || DEFAULT_BROADCAST_PIPELINE_NAME,
+  stageName = process.env.GHL_BROADCAST_STAGE_NAME || DEFAULT_BROADCAST_STAGE_NAME,
+}) => {
+  const pipelines = await pipelineLoader(client, config);
+  const pipeline = pipelines.find((item) =>
+    normalizeName(item?.name || item?.title) === normalizeName(pipelineName));
+
+  if (!pipeline) {
+    throw createError(
+      `No se encontro el pipeline ${pipelineName} en HighLevel`,
+      "GHL_BROADCAST_PIPELINE_NOT_FOUND",
+      409,
+    );
+  }
+
+  const stages = pipeline?.stages || pipeline?.pipelineStages || [];
+  const stage = stages.find((item) =>
+    normalizeName(item?.name || item?.title) === normalizeName(stageName));
+
+  if (!stage) {
+    throw createError(
+      `No se encontro la etapa ${stageName} en el pipeline ${pipelineName}`,
+      "GHL_BROADCAST_STAGE_NOT_FOUND",
+      409,
+    );
+  }
+
+  const pipelineId = toId(pipeline?.id || pipeline?._id);
+  const pipelineStageId = toId(stage?.id || stage?._id);
+  if (!pipelineId || !pipelineStageId) {
+    throw createError(
+      "HighLevel devolvio el pipeline o la etapa sin identificador",
+      "GHL_BROADCAST_OPPORTUNITY_TARGET_INVALID",
+      502,
+    );
+  }
+
+  return {
+    pipelineId,
+    pipelineStageId,
+    pipelineName: compactString(pipeline?.name || pipeline?.title),
+    stageName: compactString(stage?.name || stage?.title),
+  };
+};
+
+const upsertBroadcastOpportunity = async ({
+  client,
+  config,
+  target,
+  contactId,
+  contactName: rawContactName,
+  opportunityLoader = fetchOpportunitiesByContact,
+  executeRequest = requestGhl,
+}) => {
+  const normalizedContactId = toId(contactId);
+  if (!normalizedContactId) {
+    throw createError(
+      "El contacto de la difusion no tiene un identificador valido",
+      "GHL_BROADCAST_CONTACT_ID_REQUIRED",
+    );
+  }
+
+  const opportunities = await opportunityLoader(client, config, normalizedContactId);
+  const existing = (Array.isArray(opportunities) ? opportunities : []).find((opportunity) =>
+    getOpportunityPipelineId(opportunity));
+  const headers = { Version: MESSAGE_HUB_VERSION, "Content-Type": "application/json" };
+
+  if (existing) {
+    return {
+      action: "skipped",
+      reason: "existing_pipeline",
+      opportunityId: toId(existing?.id || existing?._id),
+      pipelineId: getOpportunityPipelineId(existing),
+    };
+  }
+
+  let payload;
+  try {
+    payload = await executeRequest(client, {
+      method: "POST",
+      url: "/opportunities",
+      headers,
+      data: {
+        pipelineId: target.pipelineId,
+        pipelineStageId: target.pipelineStageId,
+        locationId: config.locationId,
+        contactId: normalizedContactId,
+        name: (compactString(rawContactName) || `Difusion - ${normalizedContactId}`).slice(0, 255),
+        status: "open",
+      },
+      maxRetries: 2,
+    });
+  } catch (error) {
+    const duplicateCode = compactString(error?.upstreamData?.code || error?.upstreamData?.error);
+    const existingId = toId(error?.upstreamData?.meta?.existingId);
+    if (duplicateCode === "OPPORTUNITY_NO_DUPLICATE" && existingId) {
+      return {
+        action: "skipped",
+        reason: "existing_pipeline",
+        opportunityId: existingId,
+        pipelineId: target.pipelineId,
+      };
+    }
+    throw error;
+  }
+  return {
+    action: "created",
+    opportunityId: toId(payload?.opportunity?.id || payload?.data?.opportunity?.id || payload?.id),
+  };
+};
+
 const sendBroadcast = async (input, dependencies = {}) => {
   if (input?.confirmation !== "ENVIAR") {
     throw createError("La difusion requiere confirmacion explicita", "GHL_BROADCAST_CONFIRMATION_REQUIRED");
@@ -1038,6 +1219,7 @@ module.exports = {
   listLocationTags,
   listPipelines,
   listContacts,
+  markBroadcastConversationUnread,
   normalizeAdvancedFilters,
   normalizeEcuadorMobilePhone,
   normalizeExternalPhoneNumbers,
@@ -1046,7 +1228,9 @@ module.exports = {
   normalizeMessages,
   previewBroadcast,
   resolveExternalRecipients,
+  resolveBroadcastOpportunityTarget,
   selectMessageHubProvider,
   sendBroadcast,
+  upsertBroadcastOpportunity,
   validateMessage,
 };

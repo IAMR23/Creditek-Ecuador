@@ -123,6 +123,12 @@ router.get("/ventas", accesoAuditoria, async (req, res) => {
 });
 
 router.get(
+  "/ventas/buscar",
+  accesoAuditoria,
+  auditoriaVentasController.buscarVentasAuditoriaPaginadas,
+);
+
+router.get(
   "/ventas/control-caja",
   accesoAuditoria,
   auditoriaVentasController.obtenerControlCajaVentasContado,

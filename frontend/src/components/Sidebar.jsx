@@ -38,6 +38,7 @@ import {
   Fuel,
   ReceiptText,
   ShoppingCart,
+  Search,
 } from "lucide-react";
 import { MdSecurity } from "react-icons/md";
 import {
@@ -364,28 +365,34 @@ export default function Sidebar({ auth }) {
         permission: "Auditoria",
         items: [
           {
-            label: "Entregas Auditoría",
-            icon: <PackageCheck size={20} />,
-            path: "/entregas-auditoria",
+            label: "Buscar Venta",
+            icon: <Search size={20} />,
+            path: "/buscar-venta-auditoria",
           },
           {
             label: "Ventas Auditoría",
             icon: <PackageCheck size={20} />,
             path: "/ventas-auditoria",
           },
+          {
+            label: "Entregas Auditoría",
+            icon: <PackageCheck size={20} />,
+            path: "/entregas-auditoria",
+          },
         ],
       },
 
-      /*       DesarrolloOrganizacional: {
+      DesarrolloOrganizacional: {
         title: "Desarrollo Organizacional",
+        permission: "Desarrollo Organizacional",
         items: [
           {
-            label: "Postulaciones",
-            icon: <UserPlus size={20} />,
-            path: "/postulaciones",
+            label: "Control de Caja",
+            icon: <DollarSign size={20} />,
+            path: "/desarrollo-organizacional/control-caja",
           },
         ],
-      }, */
+      },
 
       Sistemas: {
         title: "Sistemas",

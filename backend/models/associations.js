@@ -1,5 +1,6 @@
 // associations.js
 const Usuario = require('./Usuario');
+const GastoVendedor = require('./GastoVendedor');
 const LogisticaCombustibleRegistro = require('./LogisticaCombustibleRegistro');
 require('./LogisticaContificoCache');
 LogisticaCombustibleRegistro.belongsTo(Usuario, { foreignKey: 'userId', as: 'repartidor' });
@@ -7,6 +8,11 @@ Usuario.hasMany(LogisticaCombustibleRegistro, { foreignKey: 'userId', as: 'regis
 const Rol = require('./Rol');
 const Agencia = require('./Agencia');
 const UsuarioAgencia = require('./UsuarioAgencia');
+
+GastoVendedor.belongsTo(Usuario, { foreignKey: 'vendedorId', as: 'vendedor' });
+Usuario.hasMany(GastoVendedor, { foreignKey: 'vendedorId', as: 'gastosRegistrados' });
+GastoVendedor.belongsTo(Agencia, { foreignKey: 'agenciaId', as: 'agencia' });
+Agencia.hasMany(GastoVendedor, { foreignKey: 'agenciaId', as: 'gastosVendedores' });
 const UphoneUsuarioAsignacion = require('./UphoneUsuarioAsignacion');
 
 const Venta = require('./Venta');
