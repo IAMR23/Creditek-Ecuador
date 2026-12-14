@@ -21,7 +21,11 @@ jest.mock("../../controllers/Repartidor/facturasController", () => ({
   cargarFoto: (_req, res) => res.status(201).json({ ok: true }),
 }));
 jest.mock("../../services/facturasService", () => ({
-  FACTURA_IMAGE_EXTENSIONS: { "image/webp": ".webp" },
+  FACTURA_IMAGE_EXTENSIONS: {
+    "image/webp": ".webp",
+    "image/jpeg": ".jpg",
+    "image/png": ".png",
+  },
   MAX_FACTURA_IMAGE_BYTES: 600 * 1024,
 }));
 
@@ -53,6 +57,18 @@ describe("rutas de fotos de facturas para repartidor", () => {
       .attach("foto", Buffer.from("RIFF0000WEBPimagen"), {
         filename: "factura.webp",
         contentType: "image/webp",
+      })
+      .expect(201);
+  });
+
+  test("permite al repartidor cargar una foto JPEG optimizada", async () => {
+    await request(createApp())
+      .post("/api/repartidor/facturas")
+      .set("x-test-rol", "repartidor")
+      .set("x-test-permisos", "Logistica")
+      .attach("foto", Buffer.from([0xff, 0xd8, 0xff, 0x00]), {
+        filename: "factura.jpg",
+        contentType: "image/jpeg",
       })
       .expect(201);
   });

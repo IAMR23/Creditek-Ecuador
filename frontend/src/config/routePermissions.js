@@ -163,6 +163,7 @@ export const ROUTE_PERMISSIONS = {
   "/vendedor/stock-por-agencias": VENDEDOR_PERMISSION,
   "/vendedor/tiktok": VENDEDOR_PERMISSION,
   "/vendedor/gastos": VENDEDOR_PERMISSION,
+  "/vendedor/contrato": VENDEDOR_PERMISSION,
   "/capacitacion": VENDEDOR_PERMISSION,
   "/mis-ventas": VENDEDOR_PERMISSION,
   "/registrar-clientes-venta": VENDEDOR_PERMISSION,

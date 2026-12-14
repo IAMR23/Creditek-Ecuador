@@ -19,8 +19,15 @@ const CATEGORIAS_FACTURA = [
   ["VARIOS", "Varios"],
 ];
 
-const mensajeError = (error) =>
-  error.response?.data?.message || error.message || "No se pudo cargar la foto.";
+const mensajeError = (error) => {
+  const respuesta = error?.response?.data;
+  if (typeof respuesta?.message === "string" && respuesta.message.trim()) return respuesta.message;
+  if (typeof respuesta === "string" && respuesta.trim() && respuesta.length < 300) return respuesta;
+  if (error?.code === "ERR_NETWORK") {
+    return "No se pudo conectar con el servidor. Revisa tu conexión e intenta nuevamente.";
+  }
+  return error?.message || "No se pudo cargar la foto.";
+};
 
 const fechaActual = () => {
   const date = new Date();
@@ -95,18 +102,13 @@ export default function SubirFactura() {
       const processed = await optimizarImagenFactura(foto);
 
       const formData = new FormData();
-      formData.append(
-        "foto",
-        new File([processed], `factura-${Date.now()}.webp`, { type: "image/webp" }),
-      );
+      formData.append("foto", processed);
       formData.append("tipo", tipoDocumento);
       formData.append("categoria", categoria);
       formData.append("total", total);
       formData.append("fechaFactura", fechaFactura);
       formData.append("formaPago", formaPago);
-      const { data } = await api.post("/api/repartidor/facturas", formData, {
-        headers: { "Content-Type": "multipart/form-data" },
-      });
+      const { data } = await api.post("/api/repartidor/facturas", formData);
       setFoto(null);
       setTipoDocumento("");
       setCategoria("");

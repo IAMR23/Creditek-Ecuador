@@ -46,6 +46,8 @@ const CATEGORIAS_FACTURA_POR_CLAVE = {
 const FACTURAS_UPLOAD_DIR = path.resolve(__dirname, "..", "uploads", "facturas");
 const FACTURA_IMAGE_EXTENSIONS = {
   "image/webp": ".webp",
+  "image/jpeg": ".jpg",
+  "image/png": ".png",
 };
 
 const crearError = (message, statusCode = 400, extra = {}) => {
@@ -381,7 +383,7 @@ const validarFotoFactura = (file) => {
   }
   const extension = FACTURA_IMAGE_EXTENSIONS[file.mimetype];
   if (!extension || !firmaImagenValida(file.buffer, file.mimetype)) {
-    throw crearError("La imagen procesada debe ser un WEBP valido");
+    throw crearError("La imagen procesada debe ser un JPG, PNG o WEBP valido");
   }
   return extension;
 };

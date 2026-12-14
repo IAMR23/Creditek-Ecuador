@@ -63,6 +63,7 @@ import EditarVentaCompletaAuditoria from "./pages/Vendedores/EditarVentaCompleta
 import Postulaciones from "./pages/DesarrolloOrganizacional/Postulaciones";
 import ControlCaja from "./pages/DesarrolloOrganizacional/ControlCaja";
 import Gastos from "./pages/Vendedores/Gastos";
+import Contrato from "./pages/Vendedores/Contrato";
 import EditarVentaCompletaVendedores from "./pages/Vendedores/EditarVentaCompletaVendedores";
 import CrearEntregaCompleta from "./pages/Vendedores/CrearEntregaCompleta";
 import EditarEntregaCompleta from "./pages/Vendedores/EditarEntregaCompleta";
@@ -764,6 +765,7 @@ function App() {
               />
               <Route path="vendedor-panel" element={protect(<VendedorPanel />, "/vendedor-panel")} />
               <Route path="vendedor/gastos" element={protect(<Gastos />, "/vendedor/gastos")} />
+              <Route path="vendedor/contrato" element={protect(<Contrato />, "/vendedor/contrato")} />
               <Route
                 path="vendedor/stock-por-agencias"
                 element={protect(<StockPorAgencias />, "/vendedor/stock-por-agencias")}

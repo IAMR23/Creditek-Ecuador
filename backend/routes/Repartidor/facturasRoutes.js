@@ -24,7 +24,7 @@ const uploadFoto = multer({
   fileFilter: (_req, file, callback) =>
     FACTURA_IMAGE_EXTENSIONS[file.mimetype]
       ? callback(null, true)
-      : callback(new Error("La imagen procesada debe estar en formato WEBP")),
+      : callback(new Error("La imagen procesada debe estar en formato JPG, PNG o WEBP")),
 });
 
 const cargarFoto = (req, res, next) => {
@@ -34,7 +34,7 @@ const cargarFoto = (req, res, next) => {
       ok: false,
       message:
         error.code === "LIMIT_FILE_SIZE"
-          ? "La imagen WebP procesada no puede superar los 600 KB"
+          ? "La imagen procesada no puede superar los 600 KB"
           : error.message || "No se pudo recibir la foto",
     });
   });

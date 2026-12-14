@@ -211,6 +211,16 @@ describe("facturasService", () => {
     ).toBe(".webp");
   });
 
+  test("acepta fotos JPEG y PNG ligeras con firma valida", () => {
+    const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0x00]);
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+    expect(validarFotoFactura({ buffer: jpeg, size: jpeg.length, mimetype: "image/jpeg" }))
+      .toBe(".jpg");
+    expect(validarFotoFactura({ buffer: png, size: png.length, mimetype: "image/png" }))
+      .toBe(".png");
+  });
+
   test.each([
     ["Factura", "Factura"],
     ["nota de venta", "Nota de Venta"],

@@ -647,11 +647,7 @@ export default function Facturas() {
     try {
       const processed = await optimizarImagenFactura(file);
 
-      const lightweightFile = new File(
-        [processed],
-        `factura-${facturaId}.webp`,
-        { type: "image/webp" },
-      );
+      const lightweightFile = processed;
       const formData = new FormData();
       formData.append("foto", lightweightFile);
       formData.append("tipo", tipoDocumentoFoto);
@@ -659,9 +655,7 @@ export default function Facturas() {
       formData.append("total", totalFoto);
       formData.append("fechaFactura", fechaFoto);
       formData.append("formaPago", formaPagoFoto);
-      const { data } = await api.post(`${API_BASE}/${facturaId}/foto`, formData, {
-        headers: { "Content-Type": "multipart/form-data" },
-      });
+      const { data } = await api.post(`${API_BASE}/${facturaId}/foto`, formData);
       setFacturas((current) =>
         current.map((factura) =>
           factura.id === facturaId ? { ...factura, ...data.factura } : factura,
@@ -848,19 +842,13 @@ export default function Facturas() {
       const archivoOptimizado = await optimizarImagenFactura(archivoGirado);
 
       const formData = new FormData();
-      formData.append("foto", new File(
-        [archivoOptimizado],
-        `factura-${fotoVista.id}-girada.webp`,
-        { type: "image/webp" },
-      ));
+      formData.append("foto", archivoOptimizado);
       formData.append("tipo", tipoDocumento);
       formData.append("categoria", categoria);
       formData.append("total", total);
       formData.append("fechaFactura", fotoVista.fechaFactura || fechaActual());
       formData.append("formaPago", formaPago);
-      const { data } = await api.post(`${API_BASE}/${fotoVista.id}/foto`, formData, {
-        headers: { "Content-Type": "multipart/form-data" },
-      });
+      const { data } = await api.post(`${API_BASE}/${fotoVista.id}/foto`, formData);
 
       setFacturas((actuales) => actuales.map((factura) =>
         factura.id === fotoVista.id ? { ...factura, ...data.factura } : factura));

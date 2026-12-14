@@ -14,6 +14,7 @@ import {
   MdFactCheck,
   MdSchool,
   MdInventory2,
+  MdDescription,
 } from "react-icons/md";
 import { hasRouteAccess, ROUTE_PERMISSIONS } from "../../config/routePermissions";
 import AsesorDisponibilidadCard from "../../components/GHL/AsesorDisponibilidadCard";
@@ -94,6 +95,12 @@ function VendedorPanel() {
           desc: "Registra gastos con su evidencia",
           icon: <MdReceiptLong />,
           path: "/vendedor/gastos",
+        },
+        {
+          title: "Contrato",
+          desc: "Agrega las formas de pago al contrato",
+          icon: <MdDescription />,
+          path: "/vendedor/contrato",
         },
       ],
     },

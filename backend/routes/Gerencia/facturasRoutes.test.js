@@ -26,6 +26,8 @@ jest.mock("../../controllers/Gerencia/facturasController", () => ({
 jest.mock("../../services/facturasService", () => ({
   FACTURA_IMAGE_EXTENSIONS: {
     "image/webp": ".webp",
+    "image/jpeg": ".jpg",
+    "image/png": ".png",
   },
   MAX_FACTURA_IMAGE_BYTES: 600 * 1024,
   MAX_JSON_BYTES: 5 * 1024 * 1024,
@@ -156,7 +158,7 @@ describe("rutas de facturas", () => {
       .expect(400);
   });
 
-  test("rechaza una foto sin convertir a WEBP", async () => {
+  test("acepta una foto JPEG optimizada", async () => {
     await request(createApp())
       .post("/api/gerencia/facturas/7/foto")
       .set("x-test-permisos", "Gerencia")
@@ -164,6 +166,6 @@ describe("rutas de facturas", () => {
         filename: "factura.jpg",
         contentType: "image/jpeg",
       })
-      .expect(400);
+      .expect(200);
   });
 });

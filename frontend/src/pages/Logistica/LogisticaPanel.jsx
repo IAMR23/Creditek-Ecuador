@@ -5,8 +5,9 @@ import { useNavigate } from "react-router-dom";
 import {
   MdInventory2,
   MdLocalGasStation,
+  MdPendingActions,
   MdPhotoCamera,
-  MdPointOfSale,
+  MdTaskAlt,
 } from "react-icons/md";
 import { hasRouteAccess, ROUTE_PERMISSIONS } from "../../config/routePermissions";
 
@@ -28,35 +29,43 @@ function LogisticaPanel() {
 
   const options = [
     {
-      label: "Logistica",
+      label: "Logística",
       title: "Subir foto de factura",
-      desc: "Toma una foto o selecciona una imagen de la factura",
-      icon: <MdPhotoCamera className="h-10 w-10 text-green-600" />,
+      desc: "Fotografía una factura o nota de venta y registra su categoría, fecha, valor y forma de pago.",
+      icon: <MdPhotoCamera className="h-10 w-10 text-emerald-700" />,
+      graphic: "bg-emerald-100 ring-emerald-200",
       path: "/logistica-panel/facturas",
     },
     {
       label: "Logística",
       title: "Kilometraje y combustible",
-      desc: "Registra el gasto, el kilometraje y el vehículo utilizado",
-      icon: <MdLocalGasStation className="w-10 h-10 text-green-600" />,
+      desc: "Registra combustible, kilometraje y vehículo para mantener actualizado cada recorrido.",
+      icon: <MdLocalGasStation className="h-10 w-10 text-amber-700" />,
+      graphic: "bg-amber-100 ring-amber-200",
       path: "/logistica-panel/combustible",
     },
     {
       label: "Logística",
       title: "Revisa tus entregas pendientes",
-      icon: <MdPointOfSale className="w-10 h-10 text-green-600" />,
+      desc: "Consulta las entregas que todavía requieren gestión y revisa su información antes de completarlas.",
+      icon: <MdPendingActions className="h-10 w-10 text-sky-700" />,
+      graphic: "bg-sky-100 ring-sky-200",
       path: "/mis-entregas-pendientes",
-    }, {
+    },
+    {
       label: "Logística",
       title: "Revisa tus entregas realizadas",
-      icon: <MdPointOfSale className="w-10 h-10 text-green-600" />,
+      desc: "Revisa el historial de entregas completadas y consulta sus datos de respaldo.",
+      icon: <MdTaskAlt className="h-10 w-10 text-violet-700" />,
+      graphic: "bg-violet-100 ring-violet-200",
       path: "/mis-entregas-realizadas",
     },
     {
-      label: "Logistica",
+      label: "Logística",
       title: "Stock Contífico",
-      desc: "Consulta existencias generales y por bodega",
-      icon: <MdInventory2 className="h-10 w-10 text-green-600" />,
+      desc: "Consulta las existencias disponibles en Contífico, tanto generales como por bodega.",
+      icon: <MdInventory2 className="h-10 w-10 text-teal-700" />,
+      graphic: "bg-teal-100 ring-teal-200",
       path: "/logistica/stock-contifico",
     },
   ];
@@ -73,43 +82,41 @@ function LogisticaPanel() {
     }),
   );
 
-
-  const Card = ({ label, title, desc, icon, path }) => (
+  const Card = ({ label, title, desc, icon, graphic, path }) => (
     <div
       onClick={() => navigate(path)}
-      className="relative bg-white p-8 rounded-2xl shadow-md cursor-pointer border border-green-100 
-                 hover:shadow-xl hover:-translate-y-1 transition-all duration-300 group"
+      className="relative cursor-pointer rounded-2xl border border-green-100 bg-white p-8 shadow-md transition-all duration-300 hover:-translate-y-1 hover:shadow-xl group"
     >
-      <div className="absolute top-3 right-3 bg-green-100 text-green-600 px-3 py-1 rounded-full text-xs font-medium">
+      <div className="absolute right-3 top-3 rounded-full bg-green-100 px-3 py-1 text-xs font-medium text-green-600">
         {label}
       </div>
 
       <div className="flex flex-col items-center text-center">
-        <div className="w-16 h-16 mb-4 rounded-full bg-green-200 flex items-center justify-center">
+        <div className={`mb-4 flex h-20 w-20 items-center justify-center rounded-2xl ring-1 transition-transform duration-300 group-hover:scale-105 ${graphic}`}>
           {icon}
         </div>
 
-        <h2 className="text-2xl font-semibold text-green-600 mb-1 group-hover:text-green-700">
+        <h2 className="mb-1 text-2xl font-semibold text-green-600 group-hover:text-green-700">
           {title}
         </h2>
 
-        <p className="text-gray-600">{desc}</p>
+        <p className="mt-2 leading-6 text-gray-600">{desc}</p>
       </div>
     </div>
   );
 
   return (
-    <div className="p-8 bg-gradient-to-br from-green-50 to-gray-100 min-h-screen">
-      <h1 className="text-4xl font-extrabold text-gray-900 mb-6 tracking-tight">
-        BIENVENIDO {" "}
+    <div className="min-h-screen bg-gradient-to-br from-green-50 to-gray-100 p-8">
+      <h1 className="mb-6 text-4xl font-extrabold tracking-tight text-gray-900">
+        BIENVENIDO{" "}
         <span className="text-green-600">
           {user?.usuario.nombre || "Vendedor"}
         </span>
       </h1>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 mt-4">
-        {visibleOptions.map((item, i) => (
-          <Card key={i} {...item} />
+      <div className="mt-4 grid grid-cols-1 gap-6 sm:grid-cols-2">
+        {visibleOptions.map((item) => (
+          <Card key={item.path} {...item} />
         ))}
       </div>
 
