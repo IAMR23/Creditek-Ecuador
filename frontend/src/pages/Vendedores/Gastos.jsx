@@ -4,10 +4,11 @@ import Swal from "sweetalert2";
 import { api } from "../../api/client";
 import { optimizarImagenGasto } from "../../utils/optimizarImagenGasto";
 
-const estadoInicial = { producto: "", valor: "", documento: "" };
+const fechaActual = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Guayaquil" });
+const crearEstadoInicial = () => ({ producto: "", valor: "", documento: "", fechaGasto: fechaActual() });
 
 export default function Gastos() {
-  const [form, setForm] = useState(estadoInicial);
+  const [form, setForm] = useState(crearEstadoInicial);
   const [evidencia, setEvidencia] = useState(null);
   const [preview, setPreview] = useState("");
   const [procesando, setProcesando] = useState(false);
@@ -74,11 +75,12 @@ export default function Gastos() {
       data.append("producto", form.producto.trim());
       data.append("valor", form.valor);
       data.append("documento", form.documento.trim());
+      data.append("fechaGasto", form.fechaGasto);
       data.append("evidencia", evidencia, `evidencia-${Date.now()}.webp`);
       await api.post("/api/gastos-vendedores", data, {
         headers: { "Content-Type": "multipart/form-data" },
       });
-      setForm(estadoInicial);
+      setForm(crearEstadoInicial());
       limpiarEvidencia();
       await Swal.fire("Gasto registrado", "La información se guardó correctamente.", "success");
     } catch (requestError) {
@@ -97,6 +99,11 @@ export default function Gastos() {
         </div>
 
         <div className="space-y-5 p-5 sm:p-7">
+          <label className="block">
+            <span className="mb-1.5 block text-sm font-semibold text-slate-700">Fecha del gasto</span>
+            <input required type="date" value={form.fechaGasto} onChange={(e) => cambiar("fechaGasto", e.target.value)} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100" />
+          </label>
+
           <label className="block">
             <span className="mb-1.5 block text-sm font-semibold text-slate-700">Producto</span>
             <input required maxLength={200} value={form.producto} onChange={(e) => cambiar("producto", e.target.value)} placeholder="Producto o concepto del gasto" className="w-full rounded-lg border border-slate-300 px-3 py-2.5 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100" />

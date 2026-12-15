@@ -12,9 +12,6 @@ let sessionExpiredNotified = false;
 export const api = axios.create({
   baseURL: API_URL,
   withCredentials: true,
-  headers: {
-    "Content-Type": "application/json",
-  },
 });
 
 const refreshApi = axios.create({
@@ -206,6 +203,13 @@ export const apiFetch = async (input, init = {}) => {
 const attachAuthInterceptors = (instance) => {
   instance.interceptors.request.use(async (config) => {
     config.withCredentials = true;
+
+    if (typeof FormData !== "undefined" && config.data instanceof FormData) {
+      config.headers?.delete?.("Content-Type");
+      if (config.headers && typeof config.headers.delete !== "function") {
+        delete config.headers["Content-Type"];
+      }
+    }
 
     let token = getAccessToken();
     if (token && !isAuthRequest(config) && shouldRefreshAccessToken(token)) {

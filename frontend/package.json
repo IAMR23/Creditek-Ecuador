@@ -8,6 +8,7 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
+    "test:facturas-imagen": "node --test src/utils/imagenFacturaFormato.test.js",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -20,6 +21,7 @@
     "exceljs": "^3.4.0",
     "file-saver": "^2.0.5",
     "framer-motion": "^12.23.25",
+    "heic2any": "^0.0.4",
     "html2canvas": "^1.4.1",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.8",

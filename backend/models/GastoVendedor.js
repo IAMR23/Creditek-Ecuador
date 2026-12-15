@@ -38,6 +38,10 @@ module.exports = sequelize.define(
       allowNull: false,
       validate: { notEmpty: true, len: [1, 100] },
     },
+    fechaGasto: {
+      type: DataTypes.DATEONLY,
+      allowNull: false,
+    },
   },
   {
     tableName: "gastos_vendedores",

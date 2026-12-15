@@ -884,6 +884,16 @@ const normalizarValorCaja = (value) => {
   return Number(valor.toFixed(2));
 };
 
+const fechaEcuadorDesdeTimestamp = (value) => {
+  const timestamp = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(timestamp.getTime())) return null;
+  const ecuador = new Date(timestamp.getTime() - 5 * 60 * 60 * 1000);
+  const anio = ecuador.getUTCFullYear();
+  const mes = String(ecuador.getUTCMonth() + 1).padStart(2, "0");
+  const dia = String(ecuador.getUTCDate()).padStart(2, "0");
+  return `${anio}-${mes}-${dia}`;
+};
+
 const crearEntregaCaja = async ({ userId, payload = {} }) => {
   const usuarioId = Number(payload.usuarioId);
   if (!Number.isInteger(usuarioId) || usuarioId <= 0) {
@@ -910,14 +920,9 @@ const crearEntregaCaja = async ({ userId, payload = {} }) => {
 };
 
 const obtenerControlCaja = async (query = {}) => {
-  const whereEntregas = {};
-  if (query.cargadoPorId !== undefined && query.cargadoPorId !== null && query.cargadoPorId !== "") {
-    whereEntregas.usuarioId = normalizarId(query.cargadoPorId);
-  }
   const entregas = await FacturaCajaEntrega.findAll({
-    where: whereEntregas,
     include: [{ model: Usuario, as: "usuario", attributes: ["id", "nombre", "usuario"] }],
-    order: [["usuarioId", "ASC"], ["fechaRecepcion", "ASC"], ["id", "ASC"]],
+    order: [["fechaRecepcion", "ASC"], ["id", "ASC"]],
   });
   const registros = (entregas || []).map((entrega) => {
     const plain = entrega?.get ? entrega.get({ plain: true }) : entrega;
@@ -929,27 +934,18 @@ const obtenerControlCaja = async (query = {}) => {
       usuario: plain.usuario?.nombre || plain.usuario?.usuario || "",
     };
   });
-  const usuarioIds = [...new Set(registros.map((item) => Number(item.usuarioId)))];
-  if (usuarioIds.length) {
+  if (registros.length) {
     const facturas = await FacturaRegistro.findAll({
-      where: { cargadoPorId: { [Op.in]: usuarioIds } },
-      attributes: ["id", "cargadoPorId", "fechaFactura", "total"],
-      order: [["fechaFactura", "ASC"], ["id", "ASC"]],
+      attributes: ["id", "createdAt", "total"],
+      order: [["createdAt", "ASC"], ["id", "ASC"]],
       raw: true,
     });
-    const porUsuario = new Map();
-    for (const entrega of registros) {
-      const lista = porUsuario.get(Number(entrega.usuarioId)) || [];
-      lista.push(entrega);
-      porUsuario.set(Number(entrega.usuarioId), lista);
-    }
     for (const factura of facturas || []) {
-      if (!factura.fechaFactura) continue;
-      const fechaFactura = String(factura.fechaFactura).slice(0, 10);
-      const candidatas = porUsuario.get(Number(factura.cargadoPorId)) || [];
+      const fechaIngreso = fechaEcuadorDesdeTimestamp(factura.createdAt);
+      if (!fechaIngreso) continue;
       let vigente = null;
-      for (const entrega of candidatas) {
-        if (entrega.fechaRecepcion <= fechaFactura) vigente = entrega;
+      for (const entrega of registros) {
+        if (entrega.fechaRecepcion <= fechaIngreso) vigente = entrega;
         else break;
       }
       if (vigente) vigente.descontado += Number(factura.total || 0);

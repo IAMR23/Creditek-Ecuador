@@ -50,6 +50,14 @@ const normalizarFechaRecepcion = (value) => {
   return fecha;
 };
 
+const normalizarFechaGasto = (value) => {
+  try {
+    return normalizarFechaRecepcion(value);
+  } catch {
+    throw errorHttp("Fecha del gasto no es válida");
+  }
+};
+
 const serializar = (registro) => {
   const plain = registro?.get ? registro.get({ plain: true }) : registro;
   return {
@@ -68,6 +76,7 @@ const crear = async ({ user, data, evidencia }) => {
     producto: normalizarTexto(data.producto, "Producto", 200),
     valor: normalizarValor(data.valor),
     documento: normalizarDocumento(data.documento),
+    fechaGasto: normalizarFechaGasto(data.fechaGasto),
     evidencia,
   });
   return serializar(registro);
@@ -114,12 +123,12 @@ const construirWhere = ({ user, query, soloPropios = false }) => {
   const where = {};
   if (soloPropios) where.vendedorId = user.id;
   if (query.fechaInicio || query.fechaFin) {
-    where.createdAt = {};
+    where.fechaGasto = {};
     if (query.fechaInicio) {
-      where.createdAt[Op.gte] = new Date(`${query.fechaInicio}T00:00:00-05:00`);
+      where.fechaGasto[Op.gte] = normalizarFechaGasto(query.fechaInicio);
     }
     if (query.fechaFin) {
-      where.createdAt[Op.lte] = new Date(`${query.fechaFin}T23:59:59-05:00`);
+      where.fechaGasto[Op.lte] = normalizarFechaGasto(query.fechaFin);
     }
   }
   if (query.usuarioId && !soloPropios) where.vendedorId = query.usuarioId;
@@ -134,19 +143,10 @@ const construirWhere = ({ user, query, soloPropios = false }) => {
   return where;
 };
 
-const fechaLocalEcuador = (value) => {
-  const fecha = new Date(value);
-  if (Number.isNaN(fecha.getTime())) return "";
-  return new Date(fecha.getTime() - 5 * 60 * 60 * 1000).toISOString().slice(0, 10);
-};
-
 const calcularControlCaja = async (query = {}) => {
-  const whereEntregas = {};
-  if (query.usuarioId) whereEntregas.usuarioId = query.usuarioId;
   const entregas = await CajaUsuarioEntrega.findAll({
-    where: whereEntregas,
     include: [{ model: Usuario, as: "usuario", attributes: ["id", "nombre"] }],
-    order: [["usuarioId", "ASC"], ["fechaRecepcion", "ASC"], ["id", "ASC"]],
+    order: [["fechaRecepcion", "ASC"], ["id", "ASC"]],
   });
   const registros = (entregas || []).map((entrega) => {
     const plain = entrega?.get ? entrega.get({ plain: true }) : entrega;
@@ -158,25 +158,16 @@ const calcularControlCaja = async (query = {}) => {
       usuario: plain.usuario?.nombre || "",
     };
   });
-  const usuarioIds = [...new Set(registros.map((item) => Number(item.usuarioId)))];
-  if (usuarioIds.length) {
+  if (registros.length) {
     const gastos = await GastoVendedor.findAll({
-      where: { vendedorId: { [Op.in]: usuarioIds } },
-      attributes: ["id", "vendedorId", "valor", "createdAt"],
-      order: [["createdAt", "ASC"], ["id", "ASC"]],
+      attributes: ["id", "valor", "fechaGasto"],
+      order: [["fechaGasto", "ASC"], ["id", "ASC"]],
       raw: true,
     });
-    const porUsuario = new Map();
-    for (const entrega of registros) {
-      const lista = porUsuario.get(Number(entrega.usuarioId)) || [];
-      lista.push(entrega);
-      porUsuario.set(Number(entrega.usuarioId), lista);
-    }
     for (const gasto of gastos || []) {
-      const fechaGasto = fechaLocalEcuador(gasto.createdAt);
-      const candidatas = porUsuario.get(Number(gasto.vendedorId)) || [];
+      const fechaGasto = gasto.fechaGasto || "";
       let vigente = null;
-      for (const entrega of candidatas) {
+      for (const entrega of registros) {
         if (entrega.fechaRecepcion <= fechaGasto) vigente = entrega;
         else break;
       }
@@ -214,7 +205,7 @@ const listar = async ({ user, query = {}, soloPropios = false }) => {
       include: [
         { model: Usuario, as: "vendedor", attributes: ["id", "nombre"] },
       ],
-      order: [["createdAt", "DESC"], ["id", "DESC"]],
+      order: [["fechaGasto", "DESC"], ["id", "DESC"]],
       limit: limite,
       offset: (pagina - 1) * limite,
     }),
@@ -239,5 +230,6 @@ module.exports = {
   listar,
   normalizarDocumento,
   normalizarFechaRecepcion,
+  normalizarFechaGasto,
   normalizarValor,
 };

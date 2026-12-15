@@ -408,6 +408,30 @@ describe("facturasService", () => {
     ).toThrow(/WEBP valido/);
   });
 
+  test("elimina el archivo fisico si falla el registro de la factura", async () => {
+    const errorDb = new Error("fallo de base de datos");
+    FacturaRegistro.create = jest.fn().mockRejectedValue(errorDb);
+    fs.mkdir.mockResolvedValue();
+    fs.writeFile.mockResolvedValue();
+    fs.unlink.mockResolvedValue();
+
+    await expect(crearFacturaDesdeFoto({
+      file: {
+        buffer: Buffer.from("RIFF0000WEBPimagen"),
+        size: 20,
+        mimetype: "image/webp",
+      },
+      userId: 9,
+      tipo: "Factura",
+      categoria: "COMIDA",
+      total: "10.00",
+      fechaFactura: "2026-12-15",
+      formaPago: "Efectivo",
+    })).rejects.toBe(errorDb);
+
+    expect(fs.unlink).toHaveBeenCalledWith(expect.stringMatching(/\.webp$/));
+  });
+
   test("aplica juntos todos los filtros del listado", () => {
     const { Op } = require("sequelize");
     const where = normalizarFiltros({
@@ -808,14 +832,14 @@ describe("facturasService", () => {
     expect(resultado).toEqual(expect.objectContaining({ usuario: "María", saldo: 250 }));
   });
 
-  test("descuenta las facturas de la caja vigente por usuario y fecha de factura", async () => {
+  test("descuenta las facturas de la caja vigente segun la fecha de ingreso", async () => {
     FacturaCajaEntrega.findAll.mockResolvedValue([
       { id: 1, usuarioId: 8, valorInicial: "200", fechaRecepcion: "2026-12-01", usuario: { nombre: "María" } },
       { id: 2, usuarioId: 8, valorInicial: "100", fechaRecepcion: "2026-12-10", usuario: { nombre: "María" } },
     ]);
     FacturaRegistro.findAll = jest.fn().mockResolvedValue([
-      { id: 10, cargadoPorId: 8, fechaFactura: "2026-12-05", total: "30" },
-      { id: 11, cargadoPorId: 8, fechaFactura: "2026-12-12", total: "25.50" },
+      { id: 10, cargadoPorId: 15, createdAt: "2026-12-05T15:00:00.000Z", numeroFactura: "001", proveedor: "Proveedor A", total: "30" },
+      { id: 11, cargadoPorId: 16, createdAt: "2026-12-12T15:00:00.000Z", numeroFactura: "002", proveedor: "Proveedor B", total: "25.50" },
     ]);
     const resultado = await obtenerControlCaja({});
     expect(resultado.entregasCaja).toEqual([
@@ -823,5 +847,32 @@ describe("facturasService", () => {
       expect.objectContaining({ id: 1, descontado: 30, saldo: 170 }),
     ]);
     expect(resultado.resumenCaja).toEqual({ recibido: 300, descontado: 55.5, saldo: 244.5 });
+  });
+
+  test("descuenta de Paul una factura subida por otro usuario desde la fecha de entrega", async () => {
+    FacturaCajaEntrega.findAll.mockResolvedValue([
+      { id: 3, usuarioId: 8, valorInicial: "100", fechaRecepcion: "2026-12-09", usuario: { nombre: "Paul" } },
+    ]);
+    FacturaRegistro.findAll = jest.fn().mockResolvedValue([
+      {
+        id: 12,
+        cargadoPorId: 25,
+        fechaFactura: "2026-12-01",
+        createdAt: "2026-12-09T15:00:00.000Z",
+        total: "35.50",
+      },
+    ]);
+
+    const resultado = await obtenerControlCaja({});
+
+    expect(resultado.entregasCaja[0]).toEqual(expect.objectContaining({
+      id: 3,
+      descontado: 35.5,
+      saldo: 64.5,
+    }));
+    expect(FacturaRegistro.findAll).toHaveBeenCalledWith(expect.objectContaining({
+      attributes: ["id", "createdAt", "total"],
+      order: [["createdAt", "ASC"], ["id", "ASC"]],
+    }));
   });
 });

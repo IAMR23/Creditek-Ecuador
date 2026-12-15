@@ -24,6 +24,7 @@ import {
   ZoomOut,
 } from "lucide-react";
 import Swal from "sweetalert2";
+import Select from "react-select";
 import {
   Bar,
   BarChart,
@@ -38,6 +39,7 @@ import { esMontoFacturaValido, normalizarEntradaMonto } from "../../utils/factur
 import { optimizarImagenFactura } from "../../utils/optimizarImagenFactura";
 
 const API_BASE = "/api/gerencia/facturas";
+const FECHA_FACTURA_STORAGE_KEY = "rve.gerencia.facturas.fechaFactura";
 const MAX_SOURCE_IMAGE_BYTES = 10 * 1024 * 1024;
 const DEPARTAMENTOS = ["LOGISTICA", "COMERCIAL", "SISTEMAS"];
 const TIPOS_DOCUMENTO_FOTO = ["Factura", "Nota de Venta", "Otros"];
@@ -189,6 +191,15 @@ const mesActual = () => {
 const fechaActual = () => {
   const date = new Date();
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+};
+
+const obtenerFechaFacturaGuardada = () => {
+  try {
+    const fecha = window.localStorage.getItem(FECHA_FACTURA_STORAGE_KEY);
+    return /^\d{4}-\d{2}-\d{2}$/.test(fecha || "") ? fecha : fechaActual();
+  } catch {
+    return fechaActual();
+  }
 };
 
 // El catálogo proviene del endpoint protegido de facturas y conserva una forma simple.
@@ -435,7 +446,7 @@ export default function Facturas() {
   const [tipoDocumentoFoto, setTipoDocumentoFoto] = useState("");
   const [categoriaFoto, setCategoriaFoto] = useState("");
   const [totalFoto, setTotalFoto] = useState("");
-  const [fechaFoto, setFechaFoto] = useState(fechaActual);
+  const [fechaFoto, setFechaFoto] = useState(obtenerFechaFacturaGuardada);
   const [formaPagoFoto, setFormaPagoFoto] = useState("");
   const [fotoVista, setFotoVista] = useState(null);
   const [zoomFoto, setZoomFoto] = useState(1);
@@ -463,6 +474,11 @@ export default function Facturas() {
   });
   const [guardandoCaja, setGuardandoCaja] = useState(false);
   const [mensajeCaja, setMensajeCaja] = useState({ tipo: "", texto: "" });
+
+  const opcionesUsuariosCaja = useMemo(() => usuariosCaja.map((usuario) => ({
+    value: String(usuario.id),
+    label: usuario.nombre || usuario.usuario || `Usuario ${usuario.id}`,
+  })), [usuariosCaja]);
 
   const fotoPreview = useMemo(
     () => (fotoArchivo ? URL.createObjectURL(fotoArchivo) : ""),
@@ -583,46 +599,108 @@ export default function Facturas() {
       const { data: cajaExcel } = await api.get(`${API_BASE}/control-caja`, {
         params: filtrosAplicados,
       });
-      const modulo = await import("xlsx");
-      const XLSX = modulo.default || modulo;
-      const filas = registros.map((factura) => ({
-        ID: factura.id,
-        "Fecha de factura": factura.fechaFactura || "",
-        "Usuario que subió": factura.cargadoPor?.nombre || factura.cargadoPor?.usuario || "",
-        Proveedor: factura.proveedor || "",
-        "RUC / Cédula": factura.identificacionProveedor || "",
-        "N.º de factura": factura.numeroFactura || "",
-        Subtotal: Number(factura.subtotal || 0),
-        IVA: Number(factura.iva || 0),
-        Total: Number(factura.total || 0),
-        "Forma de pago": factura.formaPago || "",
-        Estado: factura.estado || "",
-        Departamento: factura.departamento || "",
-        Categoría: ETIQUETAS_CATEGORIA[factura.categoria] || "Sin categoría",
-        Revisión: factura.revisada ? "Revisada" : "Pendiente",
-        Observaciones: factura.observaciones || "",
-        Tipo: factura.tipo || "",
-        "Enlace a la foto": factura.enlaceFoto ? resolverEnlaceFoto(factura.enlaceFoto) : "",
-      }));
-      const hoja = XLSX.utils.json_to_sheet(filas);
-      hoja["!cols"] = [
-        { wch: 10 }, { wch: 18 }, { wch: 28 }, { wch: 32 }, { wch: 18 },
-        { wch: 22 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 20 },
-        { wch: 16 }, { wch: 18 }, { wch: 24 }, { wch: 14 }, { wch: 40 },
-        { wch: 18 }, { wch: 55 },
+      const { default: ExcelJS } = await import("exceljs");
+      const libro = new ExcelJS.Workbook();
+      libro.creator = "Creditek Ecuador";
+      libro.created = new Date();
+      const hoja = libro.addWorksheet("Facturas y caja", {
+        views: [{ state: "frozen", ySplit: 3 }],
+      });
+      hoja.columns = [
+        { width: 10 }, { width: 18 }, { width: 28 }, { width: 16 }, { width: 20 },
+        { width: 18 }, { width: 24 }, { width: 42 }, { width: 14 }, { width: 18 },
       ];
-      const libro = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(libro, hoja, "Facturas");
-      const hojaCaja = XLSX.utils.json_to_sheet((cajaExcel.entregasCaja || []).map((item) => ({
-        Usuario: item.usuario || "",
-        "Fecha que recibió caja": item.fechaRecepcion || "",
-        "Valor recibido": Number(item.valorInicial || 0),
-        "Descontado en facturas": Number(item.descontado || 0),
-        Saldo: Number(item.saldo || 0),
-      })));
-      hojaCaja["!cols"] = [{ wch: 28 }, { wch: 22 }, { wch: 16 }, { wch: 24 }, { wch: 16 }];
-      XLSX.utils.book_append_sheet(libro, hojaCaja, "Caja recibida");
-      XLSX.writeFile(libro, `facturas-${fechaActual()}.xlsx`);
+
+      const estiloTitulo = (row) => {
+        row.height = 24;
+        row.eachCell({ includeEmpty: true }, (cell) => {
+          cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF000000" } };
+          cell.font = { bold: true, color: { argb: "FFFFFFFF" }, size: 11 };
+          cell.alignment = { vertical: "middle", horizontal: "center" };
+          cell.border = {
+            top: { style: "thin", color: { argb: "FF000000" } },
+            left: { style: "thin", color: { argb: "FF000000" } },
+            bottom: { style: "thin", color: { argb: "FF000000" } },
+            right: { style: "thin", color: { argb: "FF000000" } },
+          };
+        });
+      };
+      const estiloDatos = (row, alterna = false) => {
+        row.eachCell({ includeEmpty: true }, (cell) => {
+          if (alterna) cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF3F4F6" } };
+          cell.alignment = { vertical: "middle", wrapText: true };
+          cell.border = {
+            top: { style: "thin", color: { argb: "FFD1D5DB" } },
+            left: { style: "thin", color: { argb: "FFD1D5DB" } },
+            bottom: { style: "thin", color: { argb: "FFD1D5DB" } },
+            right: { style: "thin", color: { argb: "FFD1D5DB" } },
+          };
+        });
+      };
+
+      hoja.mergeCells("A1:J1");
+      hoja.getCell("A1").value = "INFORME DE FACTURAS Y CAJA";
+      estiloTitulo(hoja.getRow(1));
+
+      hoja.addRow([]);
+      const encabezadoFacturas = hoja.addRow([
+        "ID", "Fecha de factura", "Usuario que subió", "Total", "Forma de pago",
+        "Departamento", "Categoría", "Foto / nota de venta", "Revisión", "Tipo",
+      ]);
+      estiloTitulo(encabezadoFacturas);
+
+      registros.forEach((factura, index) => {
+        const enlaceFoto = factura.enlaceFoto ? resolverEnlaceFoto(factura.enlaceFoto) : "";
+        const row = hoja.addRow([
+          factura.id,
+          factura.fechaFactura || "",
+          factura.cargadoPor?.nombre || factura.cargadoPor?.usuario || "",
+          Number(factura.total || 0),
+          factura.formaPago || "",
+          factura.departamento || "",
+          ETIQUETAS_CATEGORIA[factura.categoria] || "Sin categoría",
+          enlaceFoto ? { text: "Ver foto", hyperlink: enlaceFoto } : "Sin foto",
+          factura.enlaceFoto ? (factura.revisada ? "Revisada" : "Pendiente") : "-",
+          factura.tipo || "",
+        ]);
+        row.getCell(4).numFmt = "$#,##0.00;[Red]-$#,##0.00";
+        if (enlaceFoto) row.getCell(8).font = { color: { argb: "FF0563C1" }, underline: true };
+        estiloDatos(row, index % 2 === 1);
+      });
+
+      hoja.addRow([]);
+      const filaTituloCaja = hoja.addRow(["CAJA RECIBIDA"]);
+      hoja.mergeCells(filaTituloCaja.number, 1, filaTituloCaja.number, 10);
+      estiloTitulo(filaTituloCaja);
+      const encabezadoCaja = hoja.addRow([
+        "Fecha que recibió", "Usuario", "Valor recibido", "Descontado", "Saldo",
+      ]);
+      estiloTitulo(encabezadoCaja);
+      (cajaExcel.entregasCaja || []).forEach((item, index) => {
+        const row = hoja.addRow([
+          item.fechaRecepcion || "",
+          item.usuario || "",
+          Number(item.valorInicial || 0),
+          Number(item.descontado || 0),
+          Number(item.saldo || 0),
+        ]);
+        [3, 4, 5].forEach((columna) => {
+          row.getCell(columna).numFmt = "$#,##0.00;[Red]-$#,##0.00";
+        });
+        if (Number(item.saldo || 0) < 0) row.getCell(5).font = { bold: true, color: { argb: "FFB91C1C" } };
+        estiloDatos(row, index % 2 === 1);
+      });
+
+      hoja.autoFilter = { from: "A3", to: "J3" };
+      const buffer = await libro.xlsx.writeBuffer();
+      const url = URL.createObjectURL(new Blob([buffer], {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      }));
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `facturas-${fechaActual()}.xlsx`;
+      anchor.click();
+      URL.revokeObjectURL(url);
     } catch (error) {
       await Swal.fire("No se pudo generar el Excel", mensajeError(error), "error");
     } finally {
@@ -796,7 +874,7 @@ export default function Facturas() {
       setTipoDocumentoFoto("");
       setCategoriaFoto("");
       setTotalFoto("");
-      setFechaFoto(fechaActual());
+      setFechaFoto(obtenerFechaFacturaGuardada());
       setFormaPagoFoto("");
       await Swal.fire({
         title: "Foto guardada",
@@ -819,7 +897,7 @@ export default function Facturas() {
     setTipoDocumentoFoto("");
     setCategoriaFoto(factura.categoria || "");
     setTotalFoto(factura.total ?? "");
-    setFechaFoto(factura.fechaFactura || fechaActual());
+    setFechaFoto(factura.fechaFactura || obtenerFechaFacturaGuardada());
     setFormaPagoFoto(FORMAS_PAGO_FOTO.includes(factura.formaPago) ? factura.formaPago : "");
   };
 
@@ -1015,7 +1093,7 @@ export default function Facturas() {
     setTipoDocumentoFoto("");
     setCategoriaFoto("");
     setTotalFoto("");
-    setFechaFoto(fechaActual());
+    setFechaFoto(obtenerFechaFacturaGuardada());
     setFormaPagoFoto("");
   };
 
@@ -1246,16 +1324,33 @@ export default function Facturas() {
             <WalletCards size={21} />
             <div>
               <h2 className="font-bold">Caja recibida</h2>
-              <p className="text-xs font-normal text-slate-500">El total de cada factura se descuenta de la última caja recibida por el usuario según la fecha de factura.</p>
+              <p className="text-xs font-normal text-slate-500">Cada factura se descuenta de la última caja entregada según su fecha de ingreso, sin importar qué usuario la subió.</p>
             </div>
           </div>
           <form onSubmit={registrarCaja} className="grid gap-3 md:grid-cols-4">
             <label className="block">
               <span className="mb-1 block text-xs font-bold text-slate-600">Usuario que recibe</span>
-              <select required value={formCaja.usuarioId} onChange={(event) => setFormCaja((actual) => ({ ...actual, usuarioId: event.target.value }))} className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm">
-                <option value="">Selecciona</option>
-                {usuariosCaja.map((usuario) => <option key={usuario.id} value={usuario.id}>{usuario.nombre || usuario.usuario}</option>)}
-              </select>
+              <Select
+                inputId="usuario-recibe-caja"
+                options={opcionesUsuariosCaja}
+                value={opcionesUsuariosCaja.find((opcion) => opcion.value === String(formCaja.usuarioId)) || null}
+                onChange={(opcion) => setFormCaja((actual) => ({ ...actual, usuarioId: opcion?.value || "" }))}
+                placeholder="Escribe para buscar..."
+                noOptionsMessage={() => "No se encontraron usuarios"}
+                isClearable
+                isSearchable
+                styles={{
+                  control: (base, state) => ({
+                    ...base,
+                    minHeight: "2.5rem",
+                    borderColor: state.isFocused ? "#0f766e" : "#cbd5e1",
+                    boxShadow: state.isFocused ? "0 0 0 1px #0f766e" : "none",
+                    fontSize: "0.875rem",
+                  }),
+                  menuPortal: (base) => ({ ...base, zIndex: 60 }),
+                }}
+                menuPortalTarget={document.body}
+              />
             </label>
             <label className="block">
               <span className="mb-1 block text-xs font-bold text-slate-600">Fecha que recibió caja</span>
@@ -1434,7 +1529,7 @@ export default function Facturas() {
                             className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 font-semibold text-slate-700 hover:border-teal-400 hover:bg-teal-50 hover:text-teal-800 disabled:opacity-50"
                             title={`Editar factura ${factura.numeroFactura || `#${factura.id}`}`}
                           >
-                            <Pencil size={13} /> Editar
+                            <Pencil size={13} />
                           </button>
                           <button
                             type="button"
@@ -1655,7 +1750,15 @@ export default function Facturas() {
                   type="date"
                   value={fechaFoto}
                   disabled={fotoSubiendoId !== null}
-                  onChange={(event) => setFechaFoto(event.target.value)}
+                  onChange={(event) => {
+                    const fecha = event.target.value;
+                    setFechaFoto(fecha);
+                    try {
+                      window.localStorage.setItem(FECHA_FACTURA_STORAGE_KEY, fecha);
+                    } catch {
+                      // El formulario sigue funcionando si el navegador bloquea localStorage.
+                    }
+                  }}
                   className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-100 disabled:bg-slate-100"
                   required
                 />

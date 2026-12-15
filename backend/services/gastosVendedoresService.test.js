@@ -38,11 +38,12 @@ describe("gastosVendedoresService", () => {
       producto: "Internet",
       valor: "20.00",
       documento: "Factura",
+      fechaGasto: "2026-12-15",
       evidencia: "/uploads/gastos-vendedores/a.webp",
     });
     const registro = await servicio.crear({
       user: { id: 5 },
-      data: { producto: " Internet ", valor: "20", documento: " Factura " },
+      data: { producto: " Internet ", valor: "20", documento: " Factura ", fechaGasto: "2026-12-15" },
       evidencia: "/uploads/gastos-vendedores/a.webp",
     });
     expect(GastoVendedor.create).toHaveBeenCalledWith(expect.objectContaining({
@@ -50,9 +51,14 @@ describe("gastosVendedoresService", () => {
       producto: "Internet",
       valor: 20,
       documento: "Factura",
+      fechaGasto: "2026-12-15",
     }));
     expect(GastoVendedor.create.mock.calls[0][0]).not.toHaveProperty("agenciaId");
     expect(registro.valor).toBe(20);
+  });
+
+  test("rechaza una fecha de gasto inválida", () => {
+    expect(() => servicio.normalizarFechaGasto("2026-02-30")).toThrow(/Fecha del gasto/);
   });
 
   test("actualiza producto, documento y valor sin cambiar el usuario", async () => {
@@ -110,14 +116,14 @@ describe("gastosVendedoresService", () => {
     expect(resultado.paginacion).toEqual({ pagina: 2, limite: 10, total: 26, totalPaginas: 3 });
   });
 
-  test("descuenta cada gasto de la caja vigente según su fecha", async () => {
+  test("descuenta todos los gastos de la caja global vigente sin importar quién los registró", async () => {
     CajaUsuarioEntrega.findAll.mockResolvedValue([
-      { id: 1, usuarioId: 5, valorInicial: "100", fechaRecepcion: "2026-12-01", usuario: { nombre: "Ana" } },
-      { id: 2, usuarioId: 5, valorInicial: "50", fechaRecepcion: "2026-12-10", usuario: { nombre: "Ana" } },
+      { id: 1, usuarioId: 5, valorInicial: "100", fechaRecepcion: "2026-12-01", usuario: { nombre: "Diana" } },
+      { id: 2, usuarioId: 5, valorInicial: "50", fechaRecepcion: "2026-12-10", usuario: { nombre: "Diana" } },
     ]);
     GastoVendedor.findAll.mockResolvedValue([
-      { id: 1, vendedorId: 5, valor: "20", createdAt: "2026-12-05T15:00:00.000Z" },
-      { id: 2, vendedorId: 5, valor: "15", createdAt: "2026-12-12T15:00:00.000Z" },
+      { id: 1, vendedorId: 20, valor: "20", fechaGasto: "2026-12-05" },
+      { id: 2, vendedorId: 21, valor: "15", fechaGasto: "2026-12-12" },
     ]);
     GastoVendedor.findAndCountAll.mockResolvedValue({ count: 0, rows: [] });
     const resultado = await servicio.listar({ user: { id: 1 }, query: {} });
@@ -126,6 +132,11 @@ describe("gastosVendedoresService", () => {
       expect.objectContaining({ id: 1, descontado: 20, saldo: 80 }),
     ]);
     expect(resultado.resumenCaja).toEqual({ recibido: 150, descontado: 35, saldo: 115 });
+    expect(GastoVendedor.findAll).toHaveBeenCalledWith({
+      attributes: ["id", "valor", "fechaGasto"],
+      order: [["fechaGasto", "ASC"], ["id", "ASC"]],
+      raw: true,
+    });
   });
 
   test("filtra por usuario y tipo de documento", async () => {
@@ -137,5 +148,20 @@ describe("gastosVendedoresService", () => {
     expect(GastoVendedor.findAndCountAll).toHaveBeenCalledWith(expect.objectContaining({
       where: expect.objectContaining({ vendedorId: "5", documento: "Factura" }),
     }));
+  });
+
+  test("filtra el control por la fecha guardada del gasto", async () => {
+    const { Op } = require("sequelize");
+    GastoVendedor.findAndCountAll.mockResolvedValue({ count: 0, rows: [] });
+
+    await servicio.listar({
+      user: { id: 1 },
+      query: { fechaInicio: "2026-12-09", fechaFin: "2026-12-15" },
+    });
+
+    const { where } = GastoVendedor.findAndCountAll.mock.calls[0][0];
+    expect(where.fechaGasto[Op.gte]).toBe("2026-12-09");
+    expect(where.fechaGasto[Op.lte]).toBe("2026-12-15");
+    expect(where.createdAt).toBeUndefined();
   });
 });
