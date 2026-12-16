@@ -66,6 +66,7 @@ const payloadValido = {
   usuario: "usuario.prueba",
   password: "clave123",
   rolIds: [2],
+  rolesPagoIds: [2],
 };
 
 describe("POST /usuarios", () => {
@@ -73,6 +74,32 @@ describe("POST /usuarios", () => {
     jest.clearAllMocks();
     Usuario.findOne.mockResolvedValue(null);
     Rol.findAll.mockResolvedValue([{ id: 2 }]);
+    RolPago.findAll.mockResolvedValue([
+      {
+        id: 2,
+        nivel: "ASISTENTE",
+        cargo: "VENDEDOR DE PISO",
+        sueldoBase: 500,
+        sueldoExtra: 100,
+        ingresoMax: 900,
+      },
+    ]);
+  });
+
+  test("exige al menos un cargo salarial al crear un usuario", async () => {
+    const response = await request(crearAplicacion())
+      .post("/usuarios")
+      .send({
+        ...payloadValido,
+        rolesPagoIds: [],
+      });
+
+    expect(response.status).toBe(400);
+    expect(response.body.message).toBe("Complete los campos obligatorios.");
+    expect(response.body.details).toContain(
+      "Al menos un cargo salarial es obligatorio.",
+    );
+    expect(Usuario.create).not.toHaveBeenCalled();
   });
 
   test("responde 400 y detalla los campos obligatorios faltantes", async () => {

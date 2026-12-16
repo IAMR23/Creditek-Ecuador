@@ -24,6 +24,7 @@ jest.mock("../../controllers/DesarrolloOrganizacional/gastosVendedoresController
   listarAdministracion: (_req, res) => res.json({ ok: true, gastos: [] }),
   crearEntregaCaja: (_req, res) => res.status(201).json({ ok: true, entrega: {} }),
   actualizar: (_req, res) => res.json({ ok: true, registro: {} }),
+  eliminar: (_req, res) => res.json({ ok: true }),
 }));
 
 const router = require("./gastosVendedoresRoutes");
@@ -68,6 +69,11 @@ describe("rutas de gastos de vendedores", () => {
       .expect(200);
     await request(app)
       .put("/api/gastos-vendedores/control-caja/1")
+      .set("x-test-rol", "administrador")
+      .set("x-test-permisos", "Desarrollo Organizacional")
+      .expect(200);
+    await request(app)
+      .delete("/api/gastos-vendedores/control-caja/1")
       .set("x-test-rol", "administrador")
       .set("x-test-permisos", "Desarrollo Organizacional")
       .expect(200);

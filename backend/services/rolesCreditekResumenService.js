@@ -132,6 +132,20 @@ const limitesMes = ({ anio, mes }) => {
   return { inicio, fin, fechaInicio, fechaFin };
 };
 
+const perteneceAlPeriodoNomina = (usuario, { fechaInicio, fechaFin }) => {
+  const fechaIngreso = usuario?.fechaIngreso
+    ? String(usuario.fechaIngreso).slice(0, 10)
+    : null;
+  const fechaSalida = usuario?.fechaSalida
+    ? String(usuario.fechaSalida).slice(0, 10)
+    : null;
+
+  if (usuario?.activo === false && !fechaSalida) return false;
+  if (fechaIngreso && fechaIngreso > fechaFin) return false;
+  if (fechaSalida && fechaSalida < fechaInicio) return false;
+  return true;
+};
+
 const acumular = (mapa, usuarioIdValue, campo, valor) => {
   const usuarioId = Number(usuarioIdValue);
   if (!Number.isInteger(usuarioId) || usuarioId < 1) return;
@@ -377,7 +391,29 @@ const obtenerResumen = async (periodoValue) => {
   ] =
     await Promise.all([
       Usuario.findAll({
-        where: { activo: true, activoNomina: true },
+        where: {
+          activoNomina: true,
+          [Op.and]: [
+            {
+              [Op.or]: [
+                { fechaIngreso: null },
+                { fechaIngreso: { [Op.lte]: fechaFin } },
+              ],
+            },
+            {
+              [Op.or]: [
+                { fechaSalida: null },
+                { fechaSalida: { [Op.gte]: fechaInicio } },
+              ],
+            },
+            {
+              [Op.or]: [
+                { activo: true },
+                { fechaSalida: { [Op.ne]: null } },
+              ],
+            },
+          ],
+        },
         attributes: [
           "id",
           "cedula",
@@ -528,7 +564,15 @@ const obtenerResumen = async (periodoValue) => {
     ajustes.map((row) => [Number(row.usuarioId), serializarAjuste(row)]),
   );
 
-  const registros = usuarios.map((usuarioValue) => {
+  const usuariosDelPeriodo = usuarios.filter((usuarioValue) => {
+    const usuario =
+      typeof usuarioValue?.toJSON === "function"
+        ? usuarioValue.toJSON()
+        : usuarioValue;
+    return perteneceAlPeriodoNomina(usuario, { fechaInicio, fechaFin });
+  });
+
+  const registros = usuariosDelPeriodo.map((usuarioValue) => {
     const usuario =
       typeof usuarioValue?.toJSON === "function"
         ? usuarioValue.toJSON()
@@ -770,5 +814,6 @@ module.exports = {
   normalizarDiasFalta,
   normalizarEstadoNomina,
   normalizarValor,
+  perteneceAlPeriodoNomina,
   obtenerResumen,
 };

@@ -10,6 +10,33 @@ import {
 } from "../../config/usuariosUphone";
 
 const normalizeText = (value) => (value?.trim() ? value.trim() : null);
+const FILTROS_USUARIOS_STORAGE = "administracionUsuariosFiltros";
+const REGISTROS_USUARIOS_STORAGE = "administracionUsuariosPorPagina";
+const REGISTROS_POR_PAGINA_PERMITIDOS = [10, 25, 50];
+
+const obtenerFiltrosGuardados = () => {
+  try {
+    const filtros = JSON.parse(
+      localStorage.getItem(FILTROS_USUARIOS_STORAGE) || "{}",
+    );
+
+    return {
+      q: typeof filtros.q === "string" ? filtros.q : "",
+      rolId: typeof filtros.rolId === "string" ? filtros.rolId : "",
+      activo: ["", "true", "false"].includes(filtros.activo)
+        ? filtros.activo
+        : "",
+    };
+  } catch {
+    return { q: "", rolId: "", activo: "" };
+  }
+};
+
+const obtenerRegistrosPorPagina = () => {
+  const cantidad = Number(localStorage.getItem(REGISTROS_USUARIOS_STORAGE));
+  return REGISTROS_POR_PAGINA_PERMITIDOS.includes(cantidad) ? cantidad : 10;
+};
+
 const JORNADAS_LABORALES = [
   { value: "tiempo_completo", label: "Tiempo completo" },
   { value: "tres_cuartos_tiempo", label: "75% de tiempo" },
@@ -27,7 +54,10 @@ const getRolesPagoUsuario = (usuario) =>
 
 const obtenerCamposObligatoriosFaltantes = (
   datos,
-  { passwordObligatoria = false } = {},
+  {
+    passwordObligatoria = false,
+    cargoSalarialObligatorio = false,
+  } = {},
 ) => {
   const faltantes = [];
 
@@ -38,6 +68,12 @@ const obtenerCamposObligatoriosFaltantes = (
   }
   if (!Array.isArray(datos.rolIds) || datos.rolIds.length === 0) {
     faltantes.push("Al menos un rol");
+  }
+  if (
+    cargoSalarialObligatorio &&
+    (!Array.isArray(datos.rolesPagoIds) || datos.rolesPagoIds.length === 0)
+  ) {
+    faltantes.push("Al menos un cargo salarial");
   }
 
   return faltantes;
@@ -130,11 +166,11 @@ export default function Usuarios() {
   const [loading, setLoading] = useState(false);
   const [buscandoUsuarioAbs, setBuscandoUsuarioAbs] = useState(false);
 
-  const [filters, setFilters] = useState({
-    q: "",
-    rolId: "",
-    activo: "",
-  });
+  const [filters, setFilters] = useState(obtenerFiltrosGuardados);
+  const [paginaActual, setPaginaActual] = useState(1);
+  const [registrosPorPagina, setRegistrosPorPagina] = useState(
+    obtenerRegistrosPorPagina,
+  );
 
   const [form, setForm] = useState({
     nombre: "",
@@ -397,6 +433,7 @@ export default function Usuarios() {
     e.preventDefault();
     const camposFaltantes = obtenerCamposObligatoriosFaltantes(form, {
       passwordObligatoria: true,
+      cargoSalarialObligatorio: true,
     });
 
     if (camposFaltantes.length > 0) {
@@ -556,8 +593,42 @@ export default function Usuarios() {
       });
   }, [usuarios, filters]);
 
+  const totalPaginas = Math.max(
+    1,
+    Math.ceil(usuariosFiltrados.length / registrosPorPagina),
+  );
+  const indiceInicial = (paginaActual - 1) * registrosPorPagina;
+  const usuariosPaginados = usuariosFiltrados.slice(
+    indiceInicial,
+    indiceInicial + registrosPorPagina,
+  );
+  const primerRegistro = usuariosFiltrados.length ? indiceInicial + 1 : 0;
+  const ultimoRegistro = Math.min(
+    indiceInicial + registrosPorPagina,
+    usuariosFiltrados.length,
+  );
+
+  useEffect(() => {
+    localStorage.setItem(FILTROS_USUARIOS_STORAGE, JSON.stringify(filters));
+  }, [filters]);
+
+  useEffect(() => {
+    localStorage.setItem(
+      REGISTROS_USUARIOS_STORAGE,
+      String(registrosPorPagina),
+    );
+  }, [registrosPorPagina]);
+
+  useEffect(() => {
+    setPaginaActual(1);
+  }, [filters, registrosPorPagina]);
+
+  useEffect(() => {
+    if (paginaActual > totalPaginas) setPaginaActual(totalPaginas);
+  }, [paginaActual, totalPaginas]);
+
   return (
-    <div className="min-h-screen bg-slate-50 px-4 py-6 sm:px-6 lg:px-8">
+    <div className="min-h-screen overflow-x-hidden bg-slate-50 px-4 py-6 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-7xl space-y-6">
         {/* HEADER */}
         <div className="rounded-3xl border border-slate-200 bg-white/90 p-6 shadow-sm">
@@ -740,11 +811,12 @@ export default function Usuarios() {
 
               <div className="space-y-1.5">
                 <label className="text-sm font-semibold text-slate-700">
-                  Cargos salariales
+                  Cargos salariales <span className="text-red-600">*</span>
                 </label>
                 <div
                   className="max-h-44 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-3"
                   role="group"
+                  aria-required="true"
                 >
                   {rolesPago.map((rolPago) => (
                     <label
@@ -1016,24 +1088,24 @@ export default function Usuarios() {
           </div>
 
           {/* DESKTOP TABLE */}
-          <div className="hidden overflow-x-auto lg:block">
-            <table className="w-full border-collapse">
+          <div className="hidden overflow-hidden lg:block">
+            <table className="w-full table-fixed border-collapse">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-                  <th className="px-6 py-4 text-left">Usuario</th>
-                  <th className="px-6 py-4 text-left">Cédula</th>
-                  <th className="px-6 py-4 text-left">Contacto</th>
-                  <th className="px-6 py-4 text-left">Rol</th>
-                  <th className="px-6 py-4 text-left">Cargo salarial</th>
-                  <th className="px-6 py-4 text-left">Ingreso</th>
-                  <th className="px-6 py-4 text-left">Condición laboral</th>
-                  <th className="px-6 py-4 text-left">Estado</th>
-                  <th className="px-6 py-4 text-center">Acciones</th>
+                  <th className="w-[15%] px-3 py-4 text-left">Usuario</th>
+                  <th className="w-[9%] px-3 py-4 text-left">Cédula</th>
+                  <th className="w-[12%] px-3 py-4 text-left">Contacto</th>
+                  <th className="w-[10%] px-3 py-4 text-left">Rol</th>
+                  <th className="w-[12%] px-3 py-4 text-left">Cargo salarial</th>
+                  <th className="w-[10%] px-3 py-4 text-left">Ingreso</th>
+                  <th className="w-[14%] px-3 py-4 text-left">Condición laboral</th>
+                  <th className="w-[9%] px-3 py-4 text-left">Estado</th>
+                  <th className="w-[9%] px-3 py-4 text-center">Acciones</th>
                 </tr>
               </thead>
 
-              <tbody className="divide-y divide-slate-100">
-                {usuariosFiltrados.map((u) => (
+              <tbody className="divide-y divide-slate-100 [&_td]:overflow-hidden [&_td]:break-words [&_td]:px-3 [&_td]:align-top">
+                {usuariosPaginados.map((u) => (
                   <tr key={u.id} className="transition hover:bg-slate-50">
                     <td className="px-6 py-4">
                       <div>
@@ -1187,10 +1259,10 @@ export default function Usuarios() {
 
           {/* MOBILE CARDS */}
           <div className="grid grid-cols-1 gap-4 p-4 lg:hidden">
-            {usuariosFiltrados.map((u) => (
+            {usuariosPaginados.map((u) => (
               <div
                 key={u.id}
-                className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm"
+                className="min-w-0 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div>
@@ -1218,7 +1290,7 @@ export default function Usuarios() {
                   </span>
                 </div>
 
-                <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
+                <div className="mt-4 grid grid-cols-1 gap-3 text-sm sm:grid-cols-2 [&>div]:min-w-0 [&_p]:break-words">
                   <div>
                     <p className="text-xs font-semibold text-slate-400">
                       Cédula
@@ -1318,6 +1390,62 @@ export default function Usuarios() {
               </div>
             )}
           </div>
+
+          {usuariosFiltrados.length > 0 && (
+            <nav
+              className="flex flex-col gap-3 border-t border-slate-100 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6"
+              aria-label="Paginación de usuarios"
+            >
+              <div className="flex flex-wrap items-center gap-3 text-sm text-slate-600">
+                <span>
+                  Mostrando {primerRegistro}-{ultimoRegistro} de{" "}
+                  {usuariosFiltrados.length}
+                </span>
+                <select
+                  value={registrosPorPagina}
+                  onChange={(event) =>
+                    setRegistrosPorPagina(Number(event.target.value))
+                  }
+                  className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-500"
+                  aria-label="Registros por página"
+                >
+                  {REGISTROS_POR_PAGINA_PERMITIDOS.map((cantidad) => (
+                    <option key={cantidad} value={cantidad}>
+                      {cantidad} por página
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 sm:justify-end">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPaginaActual((pagina) => Math.max(1, pagina - 1))
+                  }
+                  disabled={paginaActual === 1}
+                  className="rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  Anterior
+                </button>
+                <span className="min-w-24 text-center text-sm font-semibold text-slate-700">
+                  Página {paginaActual} de {totalPaginas}
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPaginaActual((pagina) =>
+                      Math.min(totalPaginas, pagina + 1),
+                    )
+                  }
+                  disabled={paginaActual === totalPaginas}
+                  className="rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  Siguiente
+                </button>
+              </div>
+            </nav>
+          )}
         </div>
 
         {/* MODAL EDITAR */}

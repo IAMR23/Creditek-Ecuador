@@ -278,6 +278,36 @@ describe("formatearReporteEntregas", () => {
   });
 });
 
+describe("filtros de producto del dashboard", () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  test("filtra las ventas por varios modelos y por marca", async () => {
+    const findAll = jest.spyOn(Venta, "findAll").mockResolvedValue([]);
+
+    await controller.obtenerReporteGerencia({
+      fechaInicio: "2026-12-01",
+      fechaFin: "2026-12-31",
+      marcaId: "8",
+      modeloId: "4,5",
+    });
+
+    const consulta = findAll.mock.calls[0][0];
+    const detalle = consulta.include.find((item) => item.as === "detalleVenta");
+    const dispositivoMarca = detalle.include.find(
+      (item) => item.as === "dispositivoMarca",
+    );
+    const marca = dispositivoMarca.include.find((item) => item.as === "marca");
+
+    expect(detalle.required).toBe(true);
+    expect(detalle.where.modeloId).toEqual({ [Op.in]: [4, 5] });
+    expect(dispositivoMarca.required).toBe(true);
+    expect(marca.required).toBe(true);
+    expect(marca.where.id).toEqual({ [Op.in]: [8] });
+  });
+});
+
 describe("obtenerEntregasPorVendedorDashboard", () => {
   afterEach(() => {
     jest.restoreAllMocks();
@@ -312,6 +342,8 @@ describe("obtenerEntregasPorVendedorDashboard", () => {
       fechaFin: "2026-08-25",
       agenciaId: "2",
       vendedorId: "10",
+      marcaId: "8",
+      modeloId: "4,5",
     });
 
     expect(findAll).toHaveBeenCalledWith(
@@ -324,6 +356,13 @@ describe("obtenerEntregasPorVendedorDashboard", () => {
         ],
       }),
     );
+    const consulta = findAll.mock.calls[0][0];
+    const detalle = consulta.include.find((item) => item.as === "detalleEntregas");
+    expect(detalle.required).toBe(true);
+    expect(detalle.where.modeloId).toEqual({ [Op.in]: [4, 5] });
+    expect(
+      detalle.include[0].include[0].where.id,
+    ).toEqual({ [Op.in]: [8] });
     expect(resultado).toEqual(
       expect.objectContaining({
         totales: { Ana: 2 },

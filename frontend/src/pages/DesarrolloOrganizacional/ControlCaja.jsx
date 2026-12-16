@@ -11,10 +11,12 @@ import {
   RotateCcw,
   RotateCw,
   Save,
+  Trash2,
   WalletCards,
   X,
 } from "lucide-react";
 import Select from "react-select";
+import Swal from "sweetalert2";
 import { API_URL } from "../../../config";
 import { api } from "../../api/client";
 
@@ -44,6 +46,7 @@ export default function ControlCaja() {
   const [editando, setEditando] = useState(null);
   const [formEdicion, setFormEdicion] = useState({ producto: "", documento: "", valor: "" });
   const [guardando, setGuardando] = useState(false);
+  const [eliminandoId, setEliminandoId] = useState(null);
   const [errorEdicion, setErrorEdicion] = useState("");
   const [caja, setCaja] = useState({ usuarioId: "", fechaRecepcion: fechaActual(), valor: "" });
   const [guardandoCaja, setGuardandoCaja] = useState(false);
@@ -290,6 +293,49 @@ export default function ControlCaja() {
     }
   };
 
+  const eliminarGasto = async (gasto) => {
+    const confirmacion = await Swal.fire({
+      icon: "warning",
+      title: "¿Eliminar este gasto?",
+      html: `<strong>${gasto.producto || "Gasto"}</strong><br>Esta acción es irreversible y también eliminará su evidencia.`,
+      showCancelButton: true,
+      confirmButtonText: "Sí, eliminar definitivamente",
+      cancelButtonText: "Cancelar",
+      confirmButtonColor: "#dc2626",
+      reverseButtons: true,
+      focusCancel: true,
+    });
+
+    if (!confirmacion.isConfirmed) return;
+
+    setEliminandoId(gasto.id);
+    try {
+      await api.delete(`/api/gastos-vendedores/control-caja/${gasto.id}`);
+      if (data.gastos.length === 1 && pagina > 1) {
+        setPagina((actual) => actual - 1);
+      } else {
+        setRefrescar((actual) => actual + 1);
+      }
+      await Swal.fire({
+        icon: "success",
+        title: "Gasto eliminado",
+        text: "El registro y su evidencia fueron eliminados definitivamente.",
+        timer: 1800,
+        showConfirmButton: false,
+      });
+    } catch (requestError) {
+      await Swal.fire({
+        icon: "error",
+        title: "No se pudo eliminar",
+        text:
+          requestError.response?.data?.message ||
+          "No se pudo eliminar el gasto.",
+      });
+    } finally {
+      setEliminandoId(null);
+    }
+  };
+
   const totalPagina = data.gastos.reduce((sum, item) => sum + Number(item.valor || 0), 0);
 
   return (
@@ -339,7 +385,7 @@ export default function ControlCaja() {
 
         <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
           <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3"><span className="text-sm font-bold text-slate-700">{data.paginacion?.total || 0} facturas/gastos · Total página: {dinero(totalPagina)}</span>{loading && <RefreshCw size={17} className="animate-spin text-blue-600" />}</div>
-          <div className="overflow-x-auto"><table className="w-full min-w-[950px] text-sm"><thead className="bg-slate-100 text-left text-xs uppercase text-slate-600"><tr>{["Fecha", "Usuario", "Producto", "Documento", "Valor", "Evidencia", "Acciones"].map((label) => <th key={label} className="px-4 py-3">{label}</th>)}</tr></thead><tbody>{data.gastos.map((gasto) => <tr key={gasto.id} className="border-t border-slate-100 hover:bg-slate-50"><td className="whitespace-nowrap px-4 py-3">{fecha(gasto.fechaGasto)}</td><td className="px-4 py-3 font-semibold">{gasto.usuario || "-"}</td><td className="px-4 py-3">{gasto.producto}</td><td className="px-4 py-3">{gasto.documento}</td><td className="px-4 py-3 font-bold tabular-nums">{dinero(gasto.valor)}</td><td className="px-4 py-3"><button type="button" onClick={() => abrirFoto(gasto)} className="inline-flex items-center gap-1 font-bold text-blue-700 hover:underline"><Eye size={15} /> Ver foto</button></td><td className="px-4 py-3"><button type="button" onClick={() => abrirEdicion(gasto)} className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:border-blue-400 hover:text-blue-700"><Pencil size={14} /> Editar</button></td></tr>)}{!loading && !data.gastos.length && <tr><td colSpan="7" className="px-4 py-12 text-center text-slate-500">No hay facturas o gastos con los filtros seleccionados.</td></tr>}</tbody></table></div>
+          <div className="overflow-x-auto"><table className="w-full min-w-[950px] text-sm"><thead className="bg-slate-100 text-left text-xs uppercase text-slate-600"><tr>{["Fecha", "Usuario", "Producto", "Documento", "Valor", "Evidencia", "Acciones"].map((label) => <th key={label} className="px-4 py-3">{label}</th>)}</tr></thead><tbody>{data.gastos.map((gasto) => <tr key={gasto.id} className="border-t border-slate-100 hover:bg-slate-50"><td className="whitespace-nowrap px-4 py-3">{fecha(gasto.fechaGasto)}</td><td className="px-4 py-3 font-semibold">{gasto.usuario || "-"}</td><td className="px-4 py-3">{gasto.producto}</td><td className="px-4 py-3">{gasto.documento}</td><td className="px-4 py-3 font-bold tabular-nums">{dinero(gasto.valor)}</td><td className="px-4 py-3"><button type="button" onClick={() => abrirFoto(gasto)} className="inline-flex items-center gap-1 font-bold text-blue-700 hover:underline"><Eye size={15} /> Ver foto</button></td><td className="px-4 py-3"><div className="flex items-center gap-2"><button type="button" onClick={() => abrirEdicion(gasto)} disabled={eliminandoId === gasto.id} aria-label={`Editar ${gasto.producto || "gasto"}`} title="Editar" className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:border-blue-400 hover:text-blue-700 disabled:opacity-40"><Pencil size={16} aria-hidden="true" /></button><button type="button" onClick={() => eliminarGasto(gasto)} disabled={eliminandoId !== null} aria-label={`Eliminar definitivamente ${gasto.producto || "gasto"}`} title="Eliminar definitivamente" className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-red-200 bg-red-50 text-red-700 hover:border-red-400 hover:bg-red-100 disabled:opacity-40">{eliminandoId === gasto.id ? <RefreshCw size={16} className="animate-spin" aria-hidden="true" /> : <Trash2 size={16} aria-hidden="true" />}</button></div></td></tr>)}{!loading && !data.gastos.length && <tr><td colSpan="7" className="px-4 py-12 text-center text-slate-500">No hay facturas o gastos con los filtros seleccionados.</td></tr>}</tbody></table></div>
           <div className="flex items-center justify-between border-t border-slate-200 px-4 py-3"><span className="text-xs text-slate-500">Página {pagina} de {data.paginacion?.totalPaginas || 1}</span><div className="flex gap-2"><button type="button" disabled={pagina <= 1 || loading} onClick={() => setPagina((actual) => actual - 1)} className="rounded border border-slate-300 p-2 disabled:opacity-40"><ChevronLeft size={16} /></button><button type="button" disabled={pagina >= (data.paginacion?.totalPaginas || 1) || loading} onClick={() => setPagina((actual) => actual + 1)} className="rounded border border-slate-300 p-2 disabled:opacity-40"><ChevronRight size={16} /></button></div></div>
         </section>
       </div>

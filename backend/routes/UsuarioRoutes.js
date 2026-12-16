@@ -290,6 +290,10 @@ router.post("/", async (req, res) => {
     } = req.body;
 
     const rolesIdsNormalizados = normalizarRolIds(rolId, rolIds);
+    const rolesPagoIdsNormalizados = normalizarRolesPagoIds(
+      rolPagoId,
+      rolesPagoIds,
+    );
     const emailNormalizado = String(email || "").trim().toLowerCase();
     const usuarioUphoneNormalizado = String(usuarioUphone || "").trim() || null;
     const camposFaltantes = [];
@@ -306,6 +310,9 @@ router.post("/", async (req, res) => {
     if (!emailNormalizado) camposFaltantes.push("Correo electrónico");
     if (!String(password || "").trim()) camposFaltantes.push("Contraseña");
     if (rolesIdsNormalizados.length === 0) camposFaltantes.push("Al menos un rol");
+    if (rolesPagoIdsNormalizados.length === 0) {
+      camposFaltantes.push("Al menos un cargo salarial");
+    }
 
     if (camposFaltantes.length > 0) {
       return res.status(400).json({
@@ -362,10 +369,6 @@ router.post("/", async (req, res) => {
         .json({ message: error.message });
     }
 
-    const rolesPagoIdsNormalizados = normalizarRolesPagoIds(
-      rolPagoId,
-      rolesPagoIds,
-    );
     let rolesPago = [];
     try {
       rolesPago = await obtenerRolesPagoActivos(rolesPagoIdsNormalizados);

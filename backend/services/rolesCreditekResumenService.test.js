@@ -42,6 +42,7 @@ const {
   guardarAjustes,
   guardarNomina,
   obtenerResumen,
+  perteneceAlPeriodoNomina,
 } = require("./rolesCreditekResumenService");
 
 describe("rolesCreditekResumenService", () => {
@@ -99,6 +100,37 @@ describe("rolesCreditekResumenService", () => {
     pagosComisionesService.obtenerReportePagosComisiones.mockResolvedValue({
       vendedores: [],
     });
+  });
+
+  test("incluye personal solo entre su mes de ingreso y su mes de salida", async () => {
+    Usuario.findAll.mockResolvedValue([
+      { id: 1, nombre: "Ingreso posterior", activo: true, fechaIngreso: "2027-01-05", fechaSalida: null },
+      { id: 2, nombre: "Ingreso del mes", activo: true, fechaIngreso: "2026-12-20", fechaSalida: null },
+      { id: 3, nombre: "Salida del mes", activo: false, fechaIngreso: "2025-01-01", fechaSalida: "2026-12-01" },
+      { id: 4, nombre: "Salida anterior", activo: false, fechaIngreso: "2025-01-01", fechaSalida: "2026-11-30" },
+      { id: 5, nombre: "Legado sin fechas", activo: true, fechaIngreso: null, fechaSalida: null },
+      { id: 6, nombre: "Inactivo sin salida", activo: false, fechaIngreso: "2025-01-01", fechaSalida: null },
+    ]);
+
+    const resultado = await obtenerResumen({ anio: 2026, mes: 12 });
+
+    expect(resultado.registros.map((row) => row.usuarioId)).toEqual([2, 3, 5]);
+
+    const filtroUsuarios = Usuario.findAll.mock.calls[0][0].where;
+    expect(filtroUsuarios.activoNomina).toBe(true);
+    expect(filtroUsuarios[Op.and]).toEqual(expect.arrayContaining([
+      { [Op.or]: [{ fechaIngreso: null }, { fechaIngreso: { [Op.lte]: "2026-12-31" } }] },
+      { [Op.or]: [{ fechaSalida: null }, { fechaSalida: { [Op.gte]: "2026-12-01" } }] },
+    ]));
+  });
+
+  test("considera inclusivos los meses de ingreso y salida", () => {
+    const periodo = { fechaInicio: "2026-12-01", fechaFin: "2026-12-31" };
+
+    expect(perteneceAlPeriodoNomina({ activo: true, fechaIngreso: "2026-12-31" }, periodo)).toBe(true);
+    expect(perteneceAlPeriodoNomina({ activo: false, fechaIngreso: "2025-01-01", fechaSalida: "2026-12-01" }, periodo)).toBe(true);
+    expect(perteneceAlPeriodoNomina({ activo: true, fechaIngreso: "2027-01-01" }, periodo)).toBe(false);
+    expect(perteneceAlPeriodoNomina({ activo: false, fechaIngreso: "2025-01-01", fechaSalida: "2026-11-30" }, periodo)).toBe(false);
   });
 
   test("COMxVTA coincide con la columna de comisiones de cada cargo y mantiene sanciones separadas", async () => {
@@ -256,7 +288,7 @@ describe("rolesCreditekResumenService", () => {
 
     expect(Usuario.findAll).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { activo: true, activoNomina: true },
+        where: expect.objectContaining({ activoNomina: true }),
       }),
     );
 

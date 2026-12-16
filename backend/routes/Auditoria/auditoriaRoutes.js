@@ -260,6 +260,8 @@ router.get("/ventas2", accesoPowerBi, async (req, res) => {
       fechaFin,
       agenciaId,
       vendedorId,
+      marcaId,
+      modeloId,
       cierreCaja,
       observacion,
     } = req.query;
@@ -269,6 +271,8 @@ router.get("/ventas2", accesoPowerBi, async (req, res) => {
       fechaFin,
       agenciaId,
       vendedorId,
+      marcaId,
+      modeloId,
       cierreCaja,
       observacion,
     });
@@ -290,6 +294,8 @@ router.get("/ventas2", accesoPowerBi, async (req, res) => {
       filtrosAplicados: {
         agenciaId: agenciaId || null,
         vendedorId: vendedorId || null,
+        marcaId: marcaId || null,
+        modeloId: modeloId || null,
         cierreCaja: cierreCaja || null,
         observacion: observacion || null,
       },
@@ -315,12 +321,16 @@ router.get("/ventas2", accesoPowerBi, async (req, res) => {
         fechaFin,
         agenciaId,
         vendedorId,
+        marcaId,
+        modeloId,
       }),
       auditoriaVentasController.obtenerEntregasPorHoraCreacionDashboard({
         fechaInicio,
         fechaFin,
         agenciaId,
         vendedorId,
+        marcaId,
+        modeloId,
       }),
     ]);
     estadisticas.entregasPorVendedor = entregasPorVendedor.totales;

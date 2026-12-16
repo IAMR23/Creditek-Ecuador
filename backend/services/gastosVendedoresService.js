@@ -119,6 +119,14 @@ const actualizar = async ({ id, data }) => {
   return serializar(registro);
 };
 
+const eliminar = async ({ id }) => {
+  const registro = await GastoVendedor.findByPk(id);
+  if (!registro) throw errorHttp("Gasto no encontrado", 404);
+  const evidencia = registro.evidencia || null;
+  await registro.destroy();
+  return { id: registro.id, evidencia };
+};
+
 const construirWhere = ({ user, query, soloPropios = false }) => {
   const where = {};
   if (soloPropios) where.vendedorId = user.id;
@@ -227,6 +235,7 @@ module.exports = {
   actualizar,
   crear,
   crearEntregaCaja,
+  eliminar,
   listar,
   normalizarDocumento,
   normalizarFechaRecepcion,

@@ -81,6 +81,29 @@ describe("gastosVendedoresService", () => {
     expect(registro.valor).toBe(8.5);
   });
 
+  test("elimina definitivamente un gasto y devuelve su evidencia", async () => {
+    const destroy = jest.fn().mockResolvedValue(undefined);
+    GastoVendedor.findByPk.mockResolvedValue({
+      id: 7,
+      evidencia: "/uploads/gastos-vendedores/evidencia.webp",
+      destroy,
+    });
+
+    await expect(servicio.eliminar({ id: 7 })).resolves.toEqual({
+      id: 7,
+      evidencia: "/uploads/gastos-vendedores/evidencia.webp",
+    });
+    expect(destroy).toHaveBeenCalledTimes(1);
+  });
+
+  test("no intenta eliminar un gasto inexistente", async () => {
+    GastoVendedor.findByPk.mockResolvedValue(null);
+    await expect(servicio.eliminar({ id: 99 })).rejects.toMatchObject({
+      message: "Gasto no encontrado",
+      status: 404,
+    });
+  });
+
   test("registra el valor y la fecha en que el usuario recibe caja", async () => {
     Usuario.findByPk.mockResolvedValue({ id: 5, nombre: "Ana" });
     CajaUsuarioEntrega.create.mockResolvedValue({

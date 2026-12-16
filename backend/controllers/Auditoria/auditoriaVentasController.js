@@ -783,6 +783,8 @@ exports.obtenerReporteGerencia = async ({
   fechaFin,
   agenciaId,
   vendedorId,
+  marcaId,
+  modeloId,
   cierreCaja,
   observacion,
 }) => {
@@ -817,6 +819,12 @@ exports.obtenerReporteGerencia = async ({
 
   const agenciasIds = normalizarIds(agenciaId);
   const vendedoresIds = normalizarIds(vendedorId);
+  const marcasIds = normalizarIds(marcaId);
+  const modelosIds = normalizarIds(modeloId);
+
+  if (modelosIds) {
+    whereDetalleVenta.modeloId = { [Op.in]: modelosIds };
+  }
 
   const includeUsuarioAgencia = {
     model: UsuarioAgencia,
@@ -891,19 +899,26 @@ exports.obtenerReporteGerencia = async ({
           "margen",
           "costo",
         ],
-        ...(Object.keys(whereDetalleVenta).length > 0 && {
+        ...(Object.keys(whereDetalleVenta).length > 0 || marcasIds ? {
           where: whereDetalleVenta,
           required: true,
-        }),
+        } : {}),
         include: [
-          { model: Modelo, as: "modelo", attributes: ["nombre"] },
+          { model: Modelo, as: "modelo", attributes: ["id", "nombre"] },
           {
             model: DispositivoMarca,
             as: "dispositivoMarca",
             attributes: ["id"],
+            required: Boolean(marcasIds),
             include: [
               { model: Dispositivo, as: "dispositivo", attributes: ["nombre"] },
-              { model: Marca, as: "marca", attributes: ["nombre"] },
+              {
+                model: Marca,
+                as: "marca",
+                attributes: ["id", "nombre"],
+                required: Boolean(marcasIds),
+                ...(marcasIds && { where: { id: { [Op.in]: marcasIds } } }),
+              },
             ],
           },
           { model: FormaPago, as: "formaPago", attributes: ["nombre"] },
@@ -1212,6 +1227,8 @@ exports.obtenerEntregasPorVendedorDashboard = async ({
   fechaFin,
   agenciaId,
   vendedorId,
+  marcaId,
+  modeloId,
 }) => {
   const whereEntrega = {
     activo: true,
@@ -1229,6 +1246,8 @@ exports.obtenerEntregasPorVendedorDashboard = async ({
 
   const agenciasIds = normalizarIds(agenciaId);
   const vendedoresIds = normalizarIds(vendedorId);
+  const marcasIds = normalizarIds(marcaId);
+  const modelosIds = normalizarIds(modeloId);
 
   const entregas = await Entrega.findAll({
     where: whereEntrega,
@@ -1268,6 +1287,26 @@ exports.obtenerEntregasPorVendedorDashboard = async ({
           },
         ],
       },
+      ...((marcasIds || modelosIds) ? [{
+        model: DetalleEntrega,
+        as: "detalleEntregas",
+        attributes: ["id"],
+        required: true,
+        ...(modelosIds && { where: { modeloId: { [Op.in]: modelosIds } } }),
+        include: [{
+          model: DispositivoMarca,
+          as: "dispositivoMarca",
+          attributes: ["id"],
+          required: Boolean(marcasIds),
+          include: [{
+            model: Marca,
+            as: "marca",
+            attributes: ["id"],
+            required: Boolean(marcasIds),
+            ...(marcasIds && { where: { id: { [Op.in]: marcasIds } } }),
+          }],
+        }],
+      }] : []),
     ],
   });
 
@@ -1324,6 +1363,8 @@ exports.obtenerEntregasPorHoraCreacionDashboard = async ({
   fechaFin,
   agenciaId,
   vendedorId,
+  marcaId,
+  modeloId,
 }) => {
   const whereEntrega = { activo: true };
 
@@ -1346,6 +1387,8 @@ exports.obtenerEntregasPorHoraCreacionDashboard = async ({
 
   const agenciasIds = normalizarIds(agenciaId);
   const vendedoresIds = normalizarIds(vendedorId);
+  const marcasIds = normalizarIds(marcaId);
+  const modelosIds = normalizarIds(modeloId);
   const entregas = await Entrega.findAll({
     where: whereEntrega,
     attributes: ["id", "createdAt"],
@@ -1376,6 +1419,26 @@ exports.obtenerEntregasPorHoraCreacionDashboard = async ({
           },
         ],
       },
+      ...((marcasIds || modelosIds) ? [{
+        model: DetalleEntrega,
+        as: "detalleEntregas",
+        attributes: ["id"],
+        required: true,
+        ...(modelosIds && { where: { modeloId: { [Op.in]: modelosIds } } }),
+        include: [{
+          model: DispositivoMarca,
+          as: "dispositivoMarca",
+          attributes: ["id"],
+          required: Boolean(marcasIds),
+          include: [{
+            model: Marca,
+            as: "marca",
+            attributes: ["id"],
+            required: Boolean(marcasIds),
+            ...(marcasIds && { where: { id: { [Op.in]: marcasIds } } }),
+          }],
+        }],
+      }] : []),
     ],
   });
 

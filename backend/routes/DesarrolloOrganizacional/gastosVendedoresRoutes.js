@@ -57,5 +57,11 @@ router.put(
   requireAdminRole,
   controller.actualizar,
 );
+router.delete(
+  "/control-caja/:id",
+  requirePermission("Desarrollo Organizacional"),
+  requireAdminRole,
+  controller.eliminar,
+);
 
 module.exports = router;

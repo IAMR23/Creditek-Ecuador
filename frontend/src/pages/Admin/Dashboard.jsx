@@ -7,6 +7,7 @@ import DashboardGraficas from "./DashboardGraficas";
 import MetasDiarias from "./MetasDiaras";
 import * as XLSX from "xlsx";
 import { FaFileExcel } from "react-icons/fa";
+import Select from "react-select";
 import api from "../../api/client";
 import FiltroPeriodoRapido from "../../components/common/FiltroPeriodoRapido";
 
@@ -17,11 +18,40 @@ const TIPOS_VENDEDOR = [
   { value: "PISO", label: "Piso" },
 ];
 const PERIODOS_DASHBOARD = [
-  { id: "HOY", label: "Hoy" },
+  { id: "MES", label: "Este mes" },
+  { id: "ANIO", label: "Este año" },
   { id: "SEMANA", label: "Esta semana" },
-  { id: "SIETE_DIAS", label: "7 días" },
-  { id: "MES_ATRAS", label: "Hace un mes" },
+  { id: "SIETE_DIAS", label: "Últimos 7 días" },
 ];
+
+const hoyEcuador = new Date().toLocaleDateString("en-CA", {
+  timeZone: "America/Guayaquil",
+});
+
+const obtenerRangoMes = (mes) => {
+  const coincidencia = String(mes || "").match(/^(\d{4})-(\d{2})$/);
+  if (!coincidencia) return null;
+
+  const anio = Number(coincidencia[1]);
+  const numeroMes = Number(coincidencia[2]);
+  const ultimoDia = new Date(Date.UTC(anio, numeroMes, 0))
+    .toISOString()
+    .slice(0, 10);
+
+  return { fechaInicio: `${mes}-01`, fechaFin: ultimoDia };
+};
+
+const estilosSelect = {
+  control: (base, state) => ({
+    ...base,
+    minHeight: "46px",
+    borderRadius: "0.75rem",
+    borderColor: state.isFocused ? "#22c55e" : "#d1d5db",
+    boxShadow: state.isFocused ? "0 0 0 2px #dcfce7" : "none",
+    "&:hover": { borderColor: state.isFocused ? "#22c55e" : "#9ca3af" },
+  }),
+  menuPortal: (base) => ({ ...base, zIndex: 60 }),
+};
 
 const normalizarOportunidadesPorEtapa = (matriz = {}) =>
   (Array.isArray(matriz.columns) ? matriz.columns : [])
@@ -105,6 +135,7 @@ export default function Dashboard({ modoSupervisores = false }) {
   const [usuarioInfo, setUsuarioInfo] = useState(null);
   const [agencias, setAgencias] = useState([]);
   const [usuarios, setUsuarios] = useState([]);
+  const [modelos, setModelos] = useState([]);
   const [usuariosCargados, setUsuariosCargados] = useState(false);
   const [estadisticas, setEstadisticas] = useState(null);
   const [oportunidadesPorEtapa, setOportunidadesPorEtapa] = useState([]);
@@ -113,16 +144,20 @@ export default function Dashboard({ modoSupervisores = false }) {
 
   // ✅ Estados persistentes
   const [fechaInicio, setFechaInicio] = useState(
-    filtrosGuardados.fechaInicio || "2026-01-01",
+    filtrosGuardados.fechaInicio || `${hoyEcuador.slice(0, 7)}-01`,
   );
 
   const [fechaFin, setFechaFin] = useState(
-    filtrosGuardados.fechaFin || new Date().toLocaleDateString("en-CA"),
+    filtrosGuardados.fechaFin || hoyEcuador,
+  );
+
+  const [mesSeleccionado, setMesSeleccionado] = useState(
+    filtrosGuardados.mesSeleccionado || hoyEcuador.slice(0, 7),
   );
 
   const [agenciaId, setAgenciaId] = useState(
     Array.isArray(filtrosGuardados.agenciaId)
-      ? filtrosGuardados.agenciaId
+      ? filtrosGuardados.agenciaId.map(String)
       : filtrosGuardados.agenciaId
         ? String(filtrosGuardados.agenciaId).split(",")
         : [],
@@ -131,6 +166,14 @@ export default function Dashboard({ modoSupervisores = false }) {
 
   const [vendedorId, setVendedorId] = useState(
     filtrosGuardados.vendedorId || "",
+  );
+
+  const [marcaId, setMarcaId] = useState(
+    filtrosGuardados.marcaId || "",
+  );
+
+  const [modeloId, setModeloId] = useState(
+    filtrosGuardados.modeloId || "",
   );
 
   const [tipoVendedor, setTipoVendedor] = useState(
@@ -167,8 +210,11 @@ export default function Dashboard({ modoSupervisores = false }) {
       JSON.stringify({
         fechaInicio,
         fechaFin,
+        mesSeleccionado,
         agenciaId,
         vendedorId,
+        marcaId,
+        modeloId,
         tipoVendedor,
         cierreCajaTipo,
       }),
@@ -176,8 +222,11 @@ export default function Dashboard({ modoSupervisores = false }) {
   }, [
     fechaInicio,
     fechaFin,
+    mesSeleccionado,
     agenciaId,
     vendedorId,
+    marcaId,
+    modeloId,
     tipoVendedor,
     cierreCajaTipo,
   ]);
@@ -209,9 +258,20 @@ export default function Dashboard({ modoSupervisores = false }) {
     }
   };
 
+  const cargarModelos = async () => {
+    try {
+      const res = await api.get("/modelos/activos");
+      setModelos(res.data || []);
+    } catch (error) {
+      console.error("Error cargando modelos:", error);
+      setModelos([]);
+    }
+  };
+
   useEffect(() => {
     cargarAgencias();
     cargarUsuarios();
+    cargarModelos();
   }, []);
 
   const usuariosDelPeriodo = useMemo(
@@ -229,6 +289,53 @@ export default function Dashboard({ modoSupervisores = false }) {
       ),
     [tipoVendedor, usuariosDelPeriodo],
   );
+
+  const opcionesVendedores = useMemo(
+    () =>
+      usuariosFiltrados.map((usuario) => ({
+        value: String(usuario.id),
+        label: nombreCortoUsuario(usuario),
+      })),
+    [usuariosFiltrados],
+  );
+
+  const opcionesMarcas = useMemo(() => {
+    const marcasUnicas = new Map();
+
+    modelos.forEach((modelo) => {
+      const marca = modelo.dispositivoMarca?.marca;
+      if (marca?.id) {
+        marcasUnicas.set(String(marca.id), {
+          value: String(marca.id),
+          label: marca.nombre,
+        });
+      }
+    });
+
+    return [...marcasUnicas.values()].sort((a, b) =>
+      a.label.localeCompare(b.label, "es"),
+    );
+  }, [modelos]);
+
+  const opcionesModelos = useMemo(
+    () =>
+      modelos
+        .filter(
+          (modelo) =>
+            !marcaId ||
+            String(modelo.dispositivoMarca?.marca?.id) === String(marcaId),
+        )
+        .map((modelo) => ({
+          value: String(modelo.id),
+          label: modelo.nombre,
+        }))
+        .sort((a, b) => a.label.localeCompare(b.label, "es")),
+    [marcaId, modelos],
+  );
+
+  const todasAgenciasSeleccionadas =
+    agencias.length > 0 &&
+    agencias.every((agencia) => agenciaId.includes(String(agencia.id)));
 
   const vendedoresIdsTipoParam = useMemo(
     () =>
@@ -301,9 +408,40 @@ export default function Dashboard({ modoSupervisores = false }) {
     setAgenciaId([]);
   };
 
-  const cambiarPeriodoRapido = ({ fechaInicio: inicio, fechaFin: fin }) => {
+  const seleccionarTodasAgencias = () => {
+    setAgenciaId(agencias.map((agencia) => String(agencia.id)));
+  };
+
+  const cambiarPeriodoRapido = (
+    { fechaInicio: inicio, fechaFin: fin },
+    periodo,
+  ) => {
     setFechaInicio(inicio);
     setFechaFin(fin);
+    if (periodo === "MES") setMesSeleccionado(hoyEcuador.slice(0, 7));
+  };
+
+  const cambiarMesSeleccionado = (mes) => {
+    setMesSeleccionado(mes);
+    const rango = obtenerRangoMes(mes);
+    if (!rango) return;
+    setFechaInicio(rango.fechaInicio);
+    setFechaFin(rango.fechaFin);
+  };
+
+  const seleccionarMarca = (opcion) => {
+    const nuevaMarcaId = opcion?.value || "";
+    setMarcaId(nuevaMarcaId);
+    setModeloId((modeloActual) => {
+      if (!modeloActual || !nuevaMarcaId) return modeloActual;
+      const modeloSeleccionado = modelos.find(
+        (modelo) => String(modelo.id) === String(modeloActual),
+      );
+      return String(modeloSeleccionado?.dispositivoMarca?.marca?.id) ===
+        String(nuevaMarcaId)
+        ? modeloActual
+        : "";
+    });
   };
 
   useEffect(() => {
@@ -351,6 +489,8 @@ export default function Dashboard({ modoSupervisores = false }) {
       });
 
       if (agenciaId.length > 0) params.append("agenciaId", agenciaId.join(","));
+      if (marcaId) params.append("marcaId", marcaId);
+      if (modeloId) params.append("modeloId", modeloId);
       if (vendedorId) {
         params.append("vendedorId", vendedorId);
       } else if (tipoVendedor) {
@@ -398,6 +538,8 @@ export default function Dashboard({ modoSupervisores = false }) {
     cierreCajaTipo,
     fechaFin,
     fechaInicio,
+    marcaId,
+    modeloId,
     tipoVendedor,
     usuariosCargados,
     vendedorCompatibleConTipo,
@@ -594,22 +736,29 @@ export default function Dashboard({ modoSupervisores = false }) {
               Selecciona un rango para actualizar todos los indicadores.
             </p>
           </div>
-          <FiltroPeriodoRapido
-            fechaInicio={fechaInicio}
-            fechaFin={fechaFin}
-            onChange={cambiarPeriodoRapido}
-            periodos={PERIODOS_DASHBOARD}
-            activeClassName="bg-green-600 text-white shadow-sm"
-            inactiveClassName="text-gray-600 hover:bg-white hover:text-gray-900"
-            ariaLabel="Períodos rápidos del dashboard"
-          />
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+            <FiltroPeriodoRapido
+              fechaInicio={fechaInicio}
+              fechaFin={fechaFin}
+              onChange={cambiarPeriodoRapido}
+              periodos={PERIODOS_DASHBOARD}
+              activeClassName="bg-green-600 text-white shadow-sm"
+              inactiveClassName="text-gray-600 hover:bg-white hover:text-gray-900"
+              ariaLabel="Períodos rápidos del dashboard"
+            />
+            <label className="flex flex-col gap-1 text-xs font-semibold text-gray-600">
+              Seleccionar mes
+              <input
+                type="month"
+                value={mesSeleccionado}
+                onChange={(event) => cambiarMesSeleccionado(event.target.value)}
+                className="h-9 rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-800 outline-none focus:border-green-500 focus:ring-2 focus:ring-green-100"
+              />
+            </label>
+          </div>
         </div>
 
-        <div
-          className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${
-            modoSupervisores ? "xl:grid-cols-5" : "xl:grid-cols-6"
-          }`}
-        >
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           <div className="flex flex-col">
             <label className="mb-1.5 text-sm font-medium text-gray-700">
               Fecha Inicio
@@ -645,7 +794,7 @@ export default function Dashboard({ modoSupervisores = false }) {
                 onClick={() => setOpenAgencias((prev) => !prev)}
                 className="w-full min-h-[46px] rounded-xl border border-gray-300 bg-white px-3 py-2 text-left text-sm text-gray-800 shadow-sm outline-none transition hover:border-gray-400 focus:border-green-500 focus:ring-2 focus:ring-green-100"
               >
-                {agenciaId.length === 0 ? (
+                {agenciaId.length === 0 || todasAgenciasSeleccionadas ? (
                   <span className="text-gray-400">Todas las agencias</span>
                 ) : (
                   <div className="flex flex-wrap gap-1.5">
@@ -675,20 +824,28 @@ export default function Dashboard({ modoSupervisores = false }) {
 
               {openAgencias && (
                 <div className="absolute z-30 mt-2 w-full rounded-2xl border border-gray-200 bg-white shadow-xl">
-                  <div className="flex items-center justify-between border-b border-gray-100 px-3 py-2">
+                  <div className="border-b border-gray-100 px-3 py-2">
                     <span className="text-xs font-semibold uppercase text-gray-500">
                       Seleccionar agencias
                     </span>
-
-                    {agenciaId.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-3">
+                      <button
+                        type="button"
+                        onClick={seleccionarTodasAgencias}
+                        disabled={todasAgenciasSeleccionadas}
+                        className="text-xs font-medium text-green-600 hover:text-green-700 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        Seleccionar todas
+                      </button>
                       <button
                         type="button"
                         onClick={limpiarAgencias}
-                        className="text-xs font-medium text-red-500 hover:text-red-600"
+                        disabled={agenciaId.length === 0}
+                        className="text-xs font-medium text-red-500 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-40"
                       >
-                        Limpiar
+                        Quitar selección
                       </button>
-                    )}
+                    </div>
                   </div>
 
                   <div className="max-h-64 overflow-y-auto p-2">
@@ -727,26 +884,70 @@ export default function Dashboard({ modoSupervisores = false }) {
 
           <div className="flex flex-col">
             <label className="mb-1.5 text-sm font-medium text-gray-700">
+              Marca
+            </label>
+            <Select
+              inputId="dashboard-marca"
+              value={
+                opcionesMarcas.find((opcion) => opcion.value === marcaId) || null
+              }
+              onChange={seleccionarMarca}
+              options={opcionesMarcas}
+              isClearable
+              isSearchable
+              placeholder="Todas las marcas"
+              noOptionsMessage={() => "No se encontraron marcas"}
+              styles={estilosSelect}
+              menuPortalTarget={document.body}
+            />
+          </div>
+
+          <div className="flex flex-col">
+            <label className="mb-1.5 text-sm font-medium text-gray-700">
+              Modelo
+            </label>
+            <Select
+              inputId="dashboard-modelo"
+              value={
+                opcionesModelos.find((opcion) => opcion.value === modeloId) || null
+              }
+              onChange={(opcion) => setModeloId(opcion?.value || "")}
+              options={opcionesModelos}
+              isClearable
+              isSearchable
+              placeholder={marcaId ? "Todos los modelos de la marca" : "Todos los modelos"}
+              noOptionsMessage={() => "No se encontraron modelos"}
+              styles={estilosSelect}
+              menuPortalTarget={document.body}
+            />
+          </div>
+
+          <div className="flex flex-col">
+            <label className="mb-1.5 text-sm font-medium text-gray-700">
               Vendedor
             </label>
-            <select
-              className="w-full rounded-xl border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-800 shadow-sm outline-none transition focus:border-green-500 focus:ring-2 focus:ring-green-100"
-              value={vendedorId}
-              onChange={(e) => setVendedorId(e.target.value)}
-            >
-              <option value="">
-                {tipoVendedor === "CALL_CENTER"
+            <Select
+              inputId="dashboard-vendedor"
+              value={
+                opcionesVendedores.find(
+                  (opcion) => opcion.value === String(vendedorId),
+                ) || null
+              }
+              onChange={(opcion) => setVendedorId(opcion?.value || "")}
+              options={opcionesVendedores}
+              isClearable
+              isSearchable
+              placeholder={
+                tipoVendedor === "CALL_CENTER"
                   ? "Todos los de Call Center"
                   : tipoVendedor === "PISO"
                     ? "Todos los de Piso"
-                    : "Todos"}
-              </option>
-              {usuariosFiltrados.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {nombreCortoUsuario(u)}
-                </option>
-              ))}
-            </select>
+                    : "Todos los vendedores"
+              }
+              noOptionsMessage={() => "No se encontraron vendedores"}
+              styles={estilosSelect}
+              menuPortalTarget={document.body}
+            />
           </div>
 
           <div className="flex flex-col">

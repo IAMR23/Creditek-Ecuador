@@ -75,3 +75,24 @@ exports.actualizar = async (req, res) => {
     return responderError(res, error);
   }
 };
+
+exports.eliminar = async (req, res) => {
+  try {
+    const registro = await servicio.eliminar({ id: req.params.id });
+    if (registro.evidencia) {
+      const nombreArchivo = path.basename(registro.evidencia);
+      const archivoEvidencia = path.join(uploadsDir, nombreArchivo);
+      await fs.unlink(archivoEvidencia).catch((error) => {
+        if (error.code !== "ENOENT") {
+          console.error("No se pudo eliminar la evidencia del gasto:", error.message);
+        }
+      });
+    }
+    return res.json({
+      ok: true,
+      message: "Gasto y evidencia eliminados definitivamente",
+    });
+  } catch (error) {
+    return responderError(res, error);
+  }
+};
