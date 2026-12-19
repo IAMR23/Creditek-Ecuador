@@ -1,8 +1,6 @@
 /* eslint-disable react/prop-types */
 import { useEffect, useMemo, useState } from "react";
 
-const EQUIPOS = ["Caupicho", "Sangolquí", "Nueva Aurora", "Martha Bucaram"];
-
 const normalizarBusqueda = (valor) =>
   String(valor || "")
     .normalize("NFD")
@@ -25,6 +23,7 @@ const crearBorradores = (vendedores) =>
 
 export default function CopaCreditekConfiguracion({
   vendedores,
+  equiposDisponibles,
   guardandoId,
   estadoGuardado,
   accionesDeshabilitadas,
@@ -275,9 +274,9 @@ export default function CopaCreditekConfiguracion({
                     }`}
                   >
                     <option value="">Sin asignar</option>
-                    {EQUIPOS.map((equipo) => (
-                      <option key={equipo} value={equipo}>
-                        {equipo}
+                    {equiposDisponibles.map((equipo) => (
+                      <option key={equipo.valor} value={equipo.valor}>
+                        {equipo.etiqueta}
                       </option>
                     ))}
                   </select>

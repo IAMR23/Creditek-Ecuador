@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import html2canvas from "html2canvas";
 import Swal from "sweetalert2";
 import { api } from "../../api/client";
@@ -6,6 +6,27 @@ import CopaCreditekConfiguracion from "./CopaCreditek/CopaCreditekConfiguracion"
 import CopaCreditekMarcador from "./CopaCreditek/CopaCreditekMarcador";
 
 const STORAGE_KEY = "copaCreditekFiltros";
+const EQUIPOS_COPA = [
+  { valor: "Martha Bucaram", etiqueta: "Martha Bucaram 1" },
+  { valor: "Martha Bucaram 2", etiqueta: "Martha Bucaram 2" },
+  { valor: "Caupicho", etiqueta: "Caupicho" },
+  { valor: "Nueva Aurora", etiqueta: "Nueva Aurora" },
+  { valor: "Sangolquí", etiqueta: "Sangolquí" },
+];
+
+const normalizarNombreAgencia = (valor) =>
+  String(valor || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase();
+
+const posicionAgencia = new Map(
+  EQUIPOS_COPA.map((agencia, indice) => [
+    normalizarNombreAgencia(agencia.valor),
+    indice,
+  ]),
+);
 
 const formatearFechaLocal = (fecha) => {
   const anio = fecha.getFullYear();
@@ -86,6 +107,27 @@ export default function MarketingVentasAgencia() {
   const datosDelPeriodoActual =
     copa?.fechaInicio === filtros.fechaInicio &&
     copa?.fechaFin === filtros.fechaFin;
+  const vendedoresOrdenados = useMemo(
+    () =>
+      [...(copa?.vendedores || [])].sort((a, b) => {
+        const posicionA =
+          posicionAgencia.get(normalizarNombreAgencia(a.agencia)) ??
+          EQUIPOS_COPA.length;
+        const posicionB =
+          posicionAgencia.get(normalizarNombreAgencia(b.agencia)) ??
+          EQUIPOS_COPA.length;
+
+        return (
+          posicionA - posicionB ||
+          String(a.nombreCorto || a.nombre || "").localeCompare(
+            String(b.nombreCorto || b.nombre || ""),
+            "es",
+            { sensitivity: "base" },
+          )
+        );
+      }),
+    [copa?.vendedores],
+  );
 
   const cargarCopa = useCallback(async () => {
     if (!periodoValido) {
@@ -423,7 +465,8 @@ export default function MarketingVentasAgencia() {
 
       {tabActiva === "configuracion" && copa && (
         <CopaCreditekConfiguracion
-          vendedores={copa.vendedores || []}
+          vendedores={vendedoresOrdenados}
+          equiposDisponibles={EQUIPOS_COPA}
           guardandoId={guardandoId}
           estadoGuardado={estadoGuardado}
           accionesDeshabilitadas={loading || !datosDelPeriodoActual}

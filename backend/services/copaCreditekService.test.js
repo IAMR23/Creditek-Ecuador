@@ -276,6 +276,40 @@ describe("Copa Creditek", () => {
       },
     });
   });
+
+  test("incluye Martha Bucaram 2 en el orden oficial y permite configurarla", () => {
+    const marcador = crearMarcador({
+      configuraciones: [{ usuarioId: 1, equipoCopa: "martha bucaram 2" }],
+      ventasPorUsuario: new Map([[1, 7]]),
+    });
+
+    expect(marcador.equipos.map(({ nombre }) => nombre)).toEqual([
+      "Martha Bucaram",
+      "Martha Bucaram 2",
+      "Caupicho",
+      "Nueva Aurora",
+      "Sangolquí",
+    ]);
+    expect(
+      marcador.equipos.find(({ nombre }) => nombre === "Martha Bucaram 2")
+        .vendedores,
+    ).toHaveLength(1);
+    expect(
+      marcador.equipos.find(({ nombre }) => nombre === "Martha Bucaram 2")
+        .total,
+    ).toBe(7);
+    expect(
+      normalizarConfiguracionCompleta({
+        usuarioId: 7,
+        equipoCopa: "Martha Bucaram 2",
+        mostrarEnMarcador: true,
+        meta: 10,
+      }),
+    ).toMatchObject({
+      valido: true,
+      valor: { equipoCopa: "Martha Bucaram 2" },
+    });
+  });
 });
 
 describe("consulta del marcador diario", () => {

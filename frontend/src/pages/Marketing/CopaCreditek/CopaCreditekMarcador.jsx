@@ -63,12 +63,12 @@ function BloqueVendedores({ equipo, posicion }) {
         className="shrink-0 whitespace-nowrap uppercase"
         style={{
           fontFamily: COPA_FONT_FAMILY,
-          fontSize: AGENCIA_FONT_SIZE,
+          fontSize: posicion.fontSize || AGENCIA_FONT_SIZE,
           lineHeight: 1,
           marginBottom: "10px",
         }}
       >
-        {equipo.nombre}
+        {posicion.titulo || equipo.nombre}
       </div>
       {equipo.vendedores.length > 0 && (
         <div ref={listaRef} className="min-h-0 flex-1">
@@ -178,7 +178,7 @@ export default function CopaCreditekMarcador({ copa, posterRef, onImageReady }) 
                   top: `${posicion.top}%`,
                   color: posicion.color,
                   fontFamily: 'Impact, "Arial Black", sans-serif',
-                  fontSize: "82px",
+                  fontSize: posicion.fontSize || "62px",
                   lineHeight: 1,
                   textShadow:
                     "-3px -3px 0 #000, 0 -3px 0 #000, 3px -3px 0 #000, -3px 0 0 #000, 3px 0 0 #000, -3px 3px 0 #000, 0 3px 0 #000, 3px 3px 0 #000, 0 3px 3px rgba(0,0,0,.95)",

@@ -15,6 +15,7 @@ const DetalleVenta = require("../models/DetalleVenta");
 
 const EQUIPOS_COPA = [
   "Martha Bucaram",
+  "Martha Bucaram 2",
   "Caupicho",
   "Nueva Aurora",
   "Sangolquí",

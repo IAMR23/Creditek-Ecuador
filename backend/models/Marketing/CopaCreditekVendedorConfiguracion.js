@@ -25,7 +25,13 @@ const CopaCreditekVendedorConfiguracion = sequelize.define(
       type: DataTypes.STRING(40),
       allowNull: true,
       validate: {
-        isIn: [["Martha Bucaram", "Caupicho", "Nueva Aurora", "Sangolquí"]],
+        isIn: [[
+          "Martha Bucaram",
+          "Martha Bucaram 2",
+          "Caupicho",
+          "Nueva Aurora",
+          "Sangolquí",
+        ]],
       },
     },
     mostrarEnMarcador: {

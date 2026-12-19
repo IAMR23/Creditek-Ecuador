@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS copa_creditek_vendedores_configuracion (
   CONSTRAINT copa_creditek_vendedores_equipo_chk CHECK (
     "equipoCopa" IS NULL OR "equipoCopa" IN (
       'Martha Bucaram',
+      'Martha Bucaram 2',
       'Caupicho',
       'Nueva Aurora',
       'Sangolquí'
@@ -139,7 +140,8 @@ BEGIN
     ALTER TABLE copa_creditek_vendedores_configuracion
       ADD CONSTRAINT copa_creditek_vendedores_equipo_chk CHECK (
         "equipoCopa" IS NULL OR "equipoCopa" IN (
-          'Martha Bucaram', 'Caupicho', 'Nueva Aurora', 'Sangolquí'
+          'Martha Bucaram', 'Martha Bucaram 2', 'Caupicho',
+          'Nueva Aurora', 'Sangolquí'
         )
       );
   END IF;
