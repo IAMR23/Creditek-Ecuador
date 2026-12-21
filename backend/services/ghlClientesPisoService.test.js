@@ -1,15 +1,20 @@
-jest.mock("../models/GhlClientesPisoConfiguracion", () => ({ findByPk: jest.fn() }));
+jest.mock("../models/GhlClientesPisoConfiguracion", () => ({ findByPk: jest.fn(), findOrCreate: jest.fn() }));
 jest.mock("../models/GhlClientesPisoLote", () => ({ findOrCreate: jest.fn() }));
 jest.mock("../models/GhlClientesPisoDetalle", () => ({ create: jest.fn(), destroy: jest.fn(), findAndCountAll: jest.fn(), findOne: jest.fn() }));
 jest.mock("../models/GhlDifusionEjecucionDetalle", () => ({ findAll: jest.fn() }));
 jest.mock("../models/GhlDifusionEjecucion", () => ({}));
 jest.mock("../models/GhlClientesPisoMensaje", () => ({
+  count: jest.fn(),
   create: jest.fn(),
   findAll: jest.fn(),
   findByPk: jest.fn(),
   findOne: jest.fn(),
 }));
-jest.mock("./ghlBroadcastQueueService", () => ({ createExecution: jest.fn() }));
+jest.mock("./ghlBroadcastQueueService", () => ({
+  cancelExecution: jest.fn(),
+  createExecution: jest.fn(),
+  getActiveExecutions: jest.fn(),
+}));
 jest.mock("./uphoneSolicitudesService", () => ({
   SOLICITUDES_VIGENTES_CTE: "WITH solicitudes_vigentes AS (SELECT * FROM uphone_solicitudes)",
   clasificarResultado: (estadoContrato, estado) => /APROBAD/i.test(estadoContrato || estado || "") ? "aprobadas" : "otros",
@@ -81,6 +86,34 @@ describe("clientes piso", () => {
       .toMatchObject({ mensajeIds: [1, 2], instanceIndexes: [1, 2] });
     expect(() => service.normalizeConfig({ horaEnvio: "08:30", activo: true, mensajeIds: [1], instanceIndexes: [10], batchSize: 2, intervalMinutes: 5 }))
       .toThrow(expect.objectContaining({ code: "GHL_BROADCAST_INSTANCE_DISABLED" }));
+  });
+
+  test("al desactivar cancela solamente las difusiones automáticas de clientes piso", async () => {
+    const row = {
+      update: jest.fn().mockResolvedValue(undefined),
+      toJSON: jest.fn().mockReturnValue({ id: 1, activo: false }),
+    };
+    Configuracion.findOrCreate.mockResolvedValue([row]);
+    queueService.getActiveExecutions.mockResolvedValue([
+      { id: "77", tagName: "clientes piso" },
+      { id: "78", tagName: "clientes piso manual" },
+      { id: "79", tagName: "regestion" },
+    ]);
+    queueService.cancelExecution.mockResolvedValue({ estado: "cancelled" });
+
+    const result = await service.saveConfiguration({
+      activo: false,
+      horaEnvio: "08:30",
+      mensajeIds: [],
+      instanceIndexes: [],
+      batchSize: 3,
+      intervalMinutes: 5,
+    }, 9);
+
+    expect(result).toMatchObject({ activo: false });
+    expect(row.update).toHaveBeenCalledWith(expect.objectContaining({ activo: false, actualizadoPorId: 9 }));
+    expect(queueService.cancelExecution).toHaveBeenCalledTimes(1);
+    expect(queueService.cancelExecution).toHaveBeenCalledWith("77");
   });
 
   test("crea mensajes exclusivos de clientes piso", async () => {

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import PropTypes from "prop-types";
+import Swal from "sweetalert2";
 import {
   AlertTriangle,
   BookOpen,
@@ -2109,6 +2110,47 @@ function ClientesPisoPanel({ messageHub, onTabChange }) {
     }
   };
 
+  const changeAutomaticProcessState = async (event) => {
+    const activo = event.target.checked;
+    if (activo) {
+      setConfig((current) => ({ ...current, activo: true }));
+      return;
+    }
+
+    const confirmation = await Swal.fire({
+      title: "¿Desactivar clientes piso?",
+      text: "Se detendrá el proceso automático y se cancelarán los envíos que continúen pendientes.",
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonText: "Sí, desactivar",
+      cancelButtonText: "Cancelar",
+      confirmButtonColor: "#dc2626",
+    });
+    if (!confirmation.isConfirmed) return;
+
+    setSaving(true);
+    setError("");
+    try {
+      const response = await api.put("/api/ghl/difusiones/clientes-piso/configuracion", {
+        ...config,
+        activo: false,
+      });
+      setConfig(response.data.configuracion);
+      await Swal.fire({
+        title: "Proceso desactivado",
+        text: "Clientes piso quedó inactivo y los envíos pendientes fueron cancelados.",
+        icon: "success",
+        confirmButtonColor: "#16a34a",
+      });
+    } catch (requestError) {
+      const message = errorMessage(requestError);
+      setError(message);
+      await Swal.fire("No se pudo desactivar", message, "error");
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const saveMessage = async (event) => {
     event.preventDefault();
     setSavingMessage(true);
@@ -2221,7 +2263,7 @@ function ClientesPisoPanel({ messageHub, onTabChange }) {
     </div>
 
     <section className="rounded-xl border bg-white p-5 shadow-sm">
-      <div className="flex flex-wrap items-start justify-between gap-4"><div><h2 className="font-bold text-gray-900">{floorMode === "automatico" ? "Configuración diaria automática" : "Prueba manual con selección"}</h2><p className="mt-1 text-sm text-gray-500">{floorMode === "automatico" ? "Procesa únicamente las solicitudes del día anterior en America/Guayaquil. No recorre el histórico al activarse." : "Permite escoger clientes de toda la base Uphone. Solo aparecen solicitudes aprobadas, sin contratos aprobados y sin duplicados."}</p></div>{floorMode === "automatico" && <label className="flex items-center gap-2 text-sm font-bold"><input type="checkbox" checked={Boolean(config.activo)} onChange={(event) => setConfig({ ...config, activo: event.target.checked })} />Proceso activo</label>}</div>
+      <div className="flex flex-wrap items-start justify-between gap-4"><div><h2 className="font-bold text-gray-900">{floorMode === "automatico" ? "Configuración diaria automática" : "Prueba manual con selección"}</h2><p className="mt-1 text-sm text-gray-500">{floorMode === "automatico" ? "Procesa únicamente las solicitudes del día anterior en America/Guayaquil. No recorre el histórico al activarse." : "Permite escoger clientes de toda la base Uphone. Solo aparecen solicitudes aprobadas, sin contratos aprobados y sin duplicados."}</p></div>{floorMode === "automatico" && <label className="flex items-center gap-2 text-sm font-bold"><input type="checkbox" checked={Boolean(config.activo)} disabled={saving} onChange={changeAutomaticProcessState} />Proceso activo</label>}</div>
       <div className={`mt-5 grid gap-4 ${floorMode === "automatico" ? "md:grid-cols-3" : "md:grid-cols-2"}`}>
         {floorMode === "automatico" && <label className="text-sm font-semibold text-gray-700">Hora diaria<input type="time" value={config.horaEnvio || "09:00"} onChange={(event) => setConfig({ ...config, horaEnvio: event.target.value })} className="mt-1 w-full rounded-lg border px-3 py-2.5" /></label>}
         <label className="text-sm font-semibold text-gray-700">Máximo por lote<input type="number" min="1" max="20" value={config.batchSize || 3} onChange={(event) => setConfig({ ...config, batchSize: Number(event.target.value) })} className="mt-1 w-full rounded-lg border px-3 py-2.5" /></label>

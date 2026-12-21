@@ -197,6 +197,11 @@ async function saveConfiguration(input, userId) {
   }
   const [row] = await Configuracion.findOrCreate({ where: { id: 1 }, defaults: { id: 1 } });
   await row.update({ ...values, actualizadoPorId: userId });
+  if (!values.activo) {
+    const activeExecutions = await queueService.getActiveExecutions();
+    const floorExecutions = activeExecutions.filter((execution) => execution.tagName === TAG_NAME);
+    await Promise.all(floorExecutions.map((execution) => queueService.cancelExecution(execution.id)));
+  }
   return row.toJSON();
 }
 
