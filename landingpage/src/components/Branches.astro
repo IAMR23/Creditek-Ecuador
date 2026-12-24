@@ -41,12 +41,12 @@ const branches = [
 ];
 ---
 
-<section id="oficinas" class="py-20 bg-gray-50">
+<section id="oficinas" class="bg-white py-20">
   <div class="max-w-7xl mx-auto px-6">
     <!-- Título -->
     <div class="text-center mb-8">
       <h2 class="text-4xl font-extrabold text-gray-800">Nuestras Sucursales</h2>
-      <p class="mt-4 text-gray-600 max-w-3xl mx-auto">
+      <p class="mx-auto mt-4 max-w-3xl text-gray-600">
         Encuentra nuestros puntos de atención en Sangolquí y el sur de Quito.
         Revisa la referencia disponible y abre el mapa para planificar tu visita.
       </p>
@@ -85,10 +85,10 @@ const branches = [
     <div>
 
 
-      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-2 gap-8">
+      <div class="flex flex-col gap-8 md:flex-row">
         {
           branches.map((branch) => (
-            <div class="bg-white rounded-2xl shadow-md hover:shadow-xl transition-all duration-300 overflow-hidden group">
+            <div class="group min-w-0 flex-1 overflow-hidden rounded-2xl bg-white shadow-md transition-all duration-300 hover:shadow-xl">
               <img
                 src={branch.image}
                 alt={branch.imageAlt}
@@ -112,7 +112,7 @@ const branches = [
                     href={branch.map}
                     target="_blank"
                     rel="noopener noreferrer"
-                    class=" p-4 bg-green-600 hover:bg-green-700 text-white font-semibold py-2 rounded-lg transition hover:-translate-y-0.5 hover:shadow-lg
+                    class="rounded-lg bg-orange-500 p-4 py-2 font-semibold text-white transition hover:-translate-y-0.5 hover:bg-orange-600 hover:shadow-lg
 "
                   >
                     Ver ubicación en el mapa

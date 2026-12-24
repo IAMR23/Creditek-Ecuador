@@ -266,7 +266,7 @@ const obtenerEntregaCompleta = async (req, res) => {
 
   try {
     const entrega = await Entrega.findOne({
-      where: { id },
+      where: { id, ...(req.accesoSupervisorCarga ? { activo: true } : {}) },
       include: [
         {
           model: Cliente,
@@ -323,7 +323,7 @@ const obtenerEntregaCompleta = async (req, res) => {
     if (!entrega) {
       return res.status(404).json({ message: "Entrega no encontrada" });
     }
-    if (!tieneAccesoGlobalLogistica(req)) {
+    if (!req.accesoSupervisorCarga && !tieneAccesoGlobalLogistica(req)) {
       await validarPropietarioEntrega({
         entrega,
         usuarioId: req.user.id,

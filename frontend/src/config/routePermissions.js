@@ -52,6 +52,7 @@ export const ROUTE_PERMISSIONS = {
   "/supervisores": "Supervisores",
   "/supervisores/powerbi": "Supervisores",
   "/supervisores/reporte-gestiones": "Supervisores",
+  "/supervisores/cargas": "Supervisores",
   "/powerbi": "Gerencia",
   "/ghl/oportunidades-matriz": "Gerencia",
   "/ghl/rendimiento-pautas": "Gerencia",

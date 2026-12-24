@@ -36,6 +36,16 @@ const crearEntregaCompleta = async (req, res) => {
   try {
     // 🔥 JSON viene stringeado
     const { cliente, entrega, detalle, obsequios } = JSON.parse(req.body.data);
+    const usuarioAgenciaId =
+      req.usuarioAgenciaDestinoId || req.user?.usuarioAgenciaId;
+
+    if (!usuarioAgenciaId) {
+      await t.rollback();
+      return res.status(400).json({
+        ok: false,
+        message: "Usuario no identificado",
+      });
+    }
     const fotoUrl = req.file ? `/uploads/ventas/${req.file.filename}` : null;
     const procesoLlamada = resolverProcesoLlamada({
       entrega,
@@ -79,7 +89,7 @@ const crearEntregaCompleta = async (req, res) => {
 
     const entregaDB = await Entrega.create(
       {
-        usuarioAgenciaId: entrega.usuarioAgenciaId,
+        usuarioAgenciaId,
         clienteId: clienteDB.id,
         ventaId: relacionVenta.ventaId,
         origenId: entrega.origenId,

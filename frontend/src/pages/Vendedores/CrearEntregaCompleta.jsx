@@ -1,3 +1,4 @@
+/* eslint-disable react/prop-types */
 import { useEffect, useState } from "react";
 import axios from "axios";
 import Swal from "sweetalert2";
@@ -11,7 +12,10 @@ import {
 } from "../../utils/validarUbicacionCliente";
 import BusquedaClienteCedula from "../../components/clientes/BusquedaClienteCedula";
 
-const CrearEntregaCompleta = () => {
+const CrearEntregaCompleta = ({
+  modoSupervisor = false,
+  asesorSeleccionado = null,
+}) => {
   const [loading, setLoading] = useState(false);
   const [origenes, setOrigenes] = useState([]);
   const [usuarioInfo, setUsuarioInfo] = useState(null);
@@ -210,6 +214,15 @@ const CrearEntregaCompleta = () => {
   }, []);
 
   useEffect(() => {
+    if (!modoSupervisor) return;
+
+    setEntrega((prev) => ({
+      ...prev,
+      usuarioAgenciaId: asesorSeleccionado?.usuarioAgenciaId || null,
+    }));
+  }, [asesorSeleccionado, modoSupervisor]);
+
+  useEffect(() => {
     const cargarOrigenes = async () => {
       try {
         const res = await axios.get(`${API_URL}/origen`);
@@ -246,6 +259,11 @@ const CrearEntregaCompleta = () => {
 
 const handleSubmit = async (e) => {
   e.preventDefault();
+
+  if (modoSupervisor && !asesorSeleccionado?.usuarioAgenciaId) {
+    Swal.fire("Atencion", "Selecciona un asesor antes de registrar la entrega", "warning");
+    return;
+  }
 
   if (!procesoCompleto && !foto) {
     Swal.fire("Atención", "Debes subir una foto", "warning");
@@ -323,8 +341,11 @@ if (!/^\d{10}$/.test(telefono)) {
       formData.append("foto", imagenComprimida);
     }
 
+    const endpoint = modoSupervisor
+      ? `${API_URL}/api/supervisores/cargas/entregas-completas`
+      : `${API_URL}/registrar2/entrega-completa`;
     const response = await axios.post(
-      `${API_URL}/registrar2/entrega-completa`,
+      endpoint,
       formData,
       {
         headers: {
@@ -384,7 +405,7 @@ if (!/^\d{10}$/.test(telefono)) {
       observacion: "",
     }));
 
-    navigate("/vendedor-panel");
+    if (!modoSupervisor) navigate("/vendedor-panel");
   } catch (error) {
     console.error(error);
 
@@ -451,6 +472,12 @@ const copiarTexto = async (texto) => {
     formaPago,
     modelo,
   }) => {
+    const usuarioResponsable = modoSupervisor
+      ? {
+          nombre: asesorSeleccionado?.nombre,
+          agenciaPrincipal: { nombre: asesorSeleccionado?.agencia },
+        }
+      : usuarioInfo || {};
     const valorTexto = (valor, fallback = "N/A") =>
       valor === null || valor === undefined || valor === "" ? fallback : valor;
     const textoObsequios = obsequios.length
@@ -468,8 +495,8 @@ const copiarTexto = async (texto) => {
       : "- Ninguno";
 
     return `ENTREGA REGISTRADA ${entrega.id || ""}
-Vendedor ${valorTexto(usuarioInfo.nombre)}
-Agencia: ${valorTexto(usuarioInfo.agenciaPrincipal?.nombre)}
+Vendedor ${valorTexto(usuarioResponsable.nombre)}
+Agencia: ${valorTexto(usuarioResponsable.agenciaPrincipal?.nombre)}
 Fecha: ${valorTexto(entrega.fecha)}
 📍 Origen
 - Origen : ${valorTexto(origen?.nombre)}
@@ -494,7 +521,7 @@ ${textoObsequios}`;
 
   return (
     <div className="max-w-3xl mx-auto shadow-sm p-4 m-4 bg-white rounded-lg border border-orange-500">
-      {usuarioInfo && (
+      {usuarioInfo && !modoSupervisor && (
         <div className="mb-6 p-5 bg-gradient-to-r from-orange-50 to-white border border-orange-200 rounded-xl shadow-sm">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
             {/* Columna izquierda */}

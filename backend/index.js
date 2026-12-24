@@ -219,6 +219,10 @@ connectDB()
     app.use("/auditoria", require("./routes/Auditoria/auditoriaRoutes"));
     app.use("/registrar", require("./routes/Vendedor/crearVentaCompletaRoute"));
     app.use("/registrar2", require("./routes/Vendedor/crearEntregaCompletaRoute"));
+    app.use(
+      "/api/supervisores/cargas",
+      require("./routes/Supervisores/cargaVentasEntregasRoutes"),
+    );
     app.use("/api/postulaciones", postulacionesRouter);
     app.use(
       "/api/gastos-vendedores",

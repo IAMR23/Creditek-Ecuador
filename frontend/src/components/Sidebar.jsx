@@ -497,6 +497,11 @@ export default function Sidebar({ auth }) {
             icon: <BarChart3 size={20} />,
             path: "/supervisores/powerbi",
           },
+          {
+            label: "Subir venta o entrega",
+            icon: <ShoppingCart size={20} />,
+            path: "/supervisores/cargas",
+          },
 /*           {
             label: "Reporte gestiones",
             icon: <FileSpreadsheet size={20} />,

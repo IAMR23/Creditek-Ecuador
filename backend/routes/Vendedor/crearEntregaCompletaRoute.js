@@ -9,6 +9,7 @@ const router = express.Router();
  
 router.post(
   "/entrega-completa",
+  authenticate,
   upload.single("foto"),
   crearEntregaCompleta
 );

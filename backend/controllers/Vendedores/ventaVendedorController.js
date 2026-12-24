@@ -17,7 +17,15 @@ const DetalleVenta = require("../../models/DetalleVenta");
 const { sequelize } = require("../../config/db");
 const VentaObsequio = require("../../models/VentaObsequio");
 
-exports.obtenerReporte = async ({ id, fechaInicio, fechaFin }) => {
+exports.obtenerReporte = async ({
+  id,
+  usuarioAgenciaId,
+  fechaInicio,
+  fechaFin,
+  paginar = false,
+  page = 1,
+  limit = 10,
+}) => {
   const where = { activo: true };
 
   if (fechaInicio && fechaFin) {
@@ -42,9 +50,13 @@ exports.obtenerReporte = async ({ id, fechaInicio, fechaFin }) => {
 
 
   // Filtrado por id del vendedor
-  const usuarioAgenciaWhere = id ? { usuarioId: id } : {};
+  const usuarioAgenciaWhere = usuarioAgenciaId
+    ? { id: usuarioAgenciaId, activo: true }
+    : id
+      ? { usuarioId: id }
+      : {};
 
-  const ventas = await Venta.findAll({
+  const opciones = {
     where,
     order: [["fecha", "DESC"]],
     include: [
@@ -81,9 +93,16 @@ exports.obtenerReporte = async ({ id, fechaInicio, fechaFin }) => {
         include: [{ model: Obsequio, as: "obsequio", attributes: ["nombre"] }],
       },
     ],
-  });
+  };
 
-  return ventas;
+  if (paginar) {
+    opciones.limit = limit;
+    opciones.offset = (page - 1) * limit;
+    opciones.distinct = true;
+    return Venta.findAndCountAll(opciones);
+  }
+
+  return Venta.findAll(opciones);
 };
  
 

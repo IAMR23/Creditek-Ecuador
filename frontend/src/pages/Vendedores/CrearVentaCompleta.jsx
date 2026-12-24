@@ -1,3 +1,4 @@
+/* eslint-disable react/prop-types */
 import { useEffect, useState } from "react";
 import axios from "axios";
 import Swal from "sweetalert2";
@@ -31,7 +32,10 @@ const escapeHtml = (value) =>
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#039;");
 
-const CrearVentaCompleta = () => {
+const CrearVentaCompleta = ({
+  modoSupervisor = false,
+  asesorSeleccionado = null,
+}) => {
   const [loading, setLoading] = useState(false);
   const [origenes, setOrigenes] = useState([]);
   const [usuarioInfo, setUsuarioInfo] = useState(null);
@@ -247,6 +251,15 @@ const CrearVentaCompleta = () => {
   }, []);
 
   useEffect(() => {
+    if (!modoSupervisor) return;
+
+    setVenta((prev) => ({
+      ...prev,
+      usuarioAgenciaId: asesorSeleccionado?.usuarioAgenciaId || null,
+    }));
+  }, [asesorSeleccionado, modoSupervisor]);
+
+  useEffect(() => {
     const cargarOrigenes = async () => {
       try {
         const res = await axios.get(`${API_URL}/origen`);
@@ -298,6 +311,11 @@ const CrearVentaCompleta = () => {
   e.preventDefault();
 
   try {
+    if (modoSupervisor && !asesorSeleccionado?.usuarioAgenciaId) {
+      Swal.fire("Atencion", "Selecciona un asesor antes de registrar la venta", "warning");
+      return;
+    }
+
     setLoading(true);
 
     const formData = new FormData();
@@ -363,8 +381,11 @@ const CrearVentaCompleta = () => {
 
     const token = localStorage.getItem("token");
 
+    const endpoint = modoSupervisor
+      ? `${API_URL}/api/supervisores/cargas/ventas-completas`
+      : `${API_URL}/registrar/ventas-completas`;
     const response = await axios.post(
-      `${API_URL}/registrar/ventas-completas`,
+      endpoint,
       formData,
       {
         headers: {
@@ -423,7 +444,7 @@ const CrearVentaCompleta = () => {
       observacion: "",
     }));
 
-    navigate("/vendedor-panel");
+    if (!modoSupervisor) navigate("/vendedor-panel");
 
   } catch (error) {
     console.error(error);
@@ -462,16 +483,21 @@ const CrearVentaCompleta = () => {
   const [totalPages, setTotalPages] = useState(1);
   const [error, setError] = useState("");
   const [filas, setFilas] = useState([]);
+  const responsableEntregasId = modoSupervisor
+    ? asesorSeleccionado?.usuarioAgenciaId
+    : usuarioInfo?.id;
 
   const cargarEntregas = async () => {
-    if (!usuarioInfo?.id) return;
+    if (!responsableEntregasId) return;
 
     setLoadingEntregas(true);
     setError("");
 
     try {
-      const url = `${API_URL}/vendedor/entrega/${usuarioInfo.id}?page=${page}&limit=${limit}`;
-      const { data } = await axios.get(url);
+      const url = modoSupervisor
+        ? `/api/supervisores/cargas/entregas/${responsableEntregasId}`
+        : `/vendedor/entrega/${responsableEntregasId}`;
+      const { data } = await api.get(url, { params: { page, limit } });
 
       if (!data.ok) return;
 
@@ -502,10 +528,10 @@ const CrearVentaCompleta = () => {
   };
 
   useEffect(() => {
-    if (showModal && usuarioInfo?.id) {
+    if (showModal && responsableEntregasId) {
       cargarEntregas();
     }
-  }, [showModal, usuarioInfo, page]);
+  }, [showModal, responsableEntregasId, page]);
 
   const seleccionarEntrega = async (id) => {
     setShowModal(false);
@@ -519,9 +545,10 @@ const CrearVentaCompleta = () => {
     }
 
     try {
-      const res = await axios.get(
-        `${API_URL}/registrar2/entrega-completa/${id}`,
-      );
+      const endpoint = modoSupervisor
+        ? `/api/supervisores/cargas/entregas/${responsableEntregasId}/${id}`
+        : `/registrar2/entrega-completa/${id}`;
+      const res = await api.get(endpoint);
 
       const {
         cliente: clienteDB,
@@ -681,6 +708,12 @@ const CrearVentaCompleta = () => {
     formaPago,
     modelo,
   }) => {
+    const usuarioResponsable = modoSupervisor
+      ? {
+          nombre: asesorSeleccionado?.nombre,
+          agenciaPrincipal: { nombre: asesorSeleccionado?.agencia },
+        }
+      : usuarioInfo || {};
     const valorTexto = (valor, fallback = "N/A") =>
       valor === null || valor === undefined || valor === "" ? fallback : valor;
     const textoObsequios = obsequios.length
@@ -698,8 +731,8 @@ const CrearVentaCompleta = () => {
       : "- Ninguno";
 
     return `VENTA REGISTRADA ${venta.id || ""}
-Vendedor ${valorTexto(usuarioInfo.nombre)}
-Agencia: ${valorTexto(usuarioInfo.agenciaPrincipal?.nombre)}
+Vendedor ${valorTexto(usuarioResponsable.nombre)}
+Agencia: ${valorTexto(usuarioResponsable.agenciaPrincipal?.nombre)}
 Fecha: ${valorTexto(venta.fecha)}
 📍 Origen
 - Origen : ${valorTexto(origen?.nombre)}
@@ -721,7 +754,7 @@ ${textoObsequios}`;
 
   return (
     <div className="max-w-3xl mx-auto shadow-sm p-4 m-4 bg-white rounded-lg border border-green-500">
-      {usuarioInfo && (
+      {usuarioInfo && !modoSupervisor && (
         <div className="mb-6 p-5 bg-gradient-to-r from-green-50 to-white border border-green-200 rounded-xl shadow-sm">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
             {/* Columna izquierda */}

@@ -26,13 +26,24 @@ const {
 } = require("../../utils/permisosUsuario");
 
 
-exports.obtenerReporte = async ({ id, page = 1, limit = 10 }) => {
+exports.obtenerReporte = async ({
+  id,
+  usuarioAgenciaId,
+  soloActivas = false,
+  page = 1,
+  limit = 10,
+}) => {
   const offset = (page - 1) * limit;
 
   // Filtro por vendedor
-  const usuarioAgenciaWhere = id ? { usuarioId: id } : {};
+  const usuarioAgenciaWhere = usuarioAgenciaId
+    ? { id: usuarioAgenciaId, ...(soloActivas ? { activo: true } : {}) }
+    : id
+      ? { usuarioId: id }
+      : {};
 
   const entregas = await Entrega.findAndCountAll({
+    where: soloActivas ? { activo: true } : {},
     limit,
     offset,
     order: [["createdAt", "DESC"]], // 🔥 más recientes primero

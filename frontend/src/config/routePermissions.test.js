@@ -233,6 +233,7 @@ test("usuario con admin y Logistica inicia en el panel administrativo", () => {
 
 test("configuracion de Supervisores no depende de Administracion", () => {
   assert.equal(ROUTE_PERMISSIONS["/supervisores"], "Supervisores");
+  assert.equal(ROUTE_PERMISSIONS["/supervisores/cargas"], "Supervisores");
   assert.equal(
     hasRouteAccess({
       rol: "administrador",

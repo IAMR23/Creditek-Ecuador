@@ -61,7 +61,7 @@ describe("crearEntregaCompleta", () => {
     const payload = {
       cliente: { cedula: "0912345678" },
       entrega: {
-        usuarioAgenciaId: 5,
+        usuarioAgenciaId: 999,
         origenId: 2,
         fecha: "2026-09-14",
         estado: "Pendiente",
@@ -80,7 +80,11 @@ describe("crearEntregaCompleta", () => {
       },
       obsequios: [],
     };
-    const req = { body: { data: JSON.stringify(payload) }, file: null };
+    const req = {
+      body: { data: JSON.stringify(payload) },
+      file: null,
+      user: { usuarioAgenciaId: 5 },
+    };
     const res = {
       status: jest.fn().mockReturnThis(),
       json: jest.fn(),
@@ -90,6 +94,7 @@ describe("crearEntregaCompleta", () => {
 
     expect(Entrega.create).toHaveBeenCalledWith(
       expect.objectContaining({
+        usuarioAgenciaId: 5,
         clienteId: 20,
         ventaId: 77,
       }),

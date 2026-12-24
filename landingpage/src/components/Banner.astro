@@ -5,7 +5,9 @@
       <h1>
         Tu nuevo <span>celular</span> o <span>televisor</span> a Crédito directo,
         <span class="credit-line">
-          <span class="credit-highlight">SOLO CON TU CÉDULA</span>
+          <span class="credit-highlight">
+            <span>SOLO CON TU</span> <span class="credit-second-line">CÉDULA</span>
+          </span>
         </span>
       </h1>
 
@@ -60,7 +62,6 @@
     background-image: linear-gradient(115deg, rgba(0, 0, 0, 0.66) 0%, rgba(0, 0, 0, 0.38) 44%, rgba(0, 0, 0, 0) 100%);
     display: flex;
     align-items: center;
-    border-bottom-right-radius: 110px;
     overflow: hidden;
   }
 
@@ -108,18 +109,26 @@
   }
 
   .hero-text h1 .credit-highlight {
-    display: inline;
-    padding: 0.01em 0.18em 0.05em;
+    display: inline-block;
+    width: max-content;
+    box-sizing: border-box;
+    padding: 0.08em 0.28em 0.12em;
     background: #000;
     border-radius: 0.18em;
     color: #fff;
-    font-family: "Arial Black", Impact, Haettenschweiler, sans-serif;
-    font-weight: 900;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: clamp(1.55rem, 3.35vw, 3.6rem);
+    font-weight: 600;
     text-transform: uppercase;
-    line-height: 1.28;
-    letter-spacing: -0.015em;
+    line-height: 1.15;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
     box-decoration-break: clone;
     -webkit-box-decoration-break: clone;
+  }
+
+  .hero-text h1 .credit-highlight > span {
+    color: #fff;
   }
 
   .subtitle {
@@ -212,7 +221,6 @@
     .hero {
       height: auto;
       min-height: 0;
-      border-bottom-right-radius: 64px;
     }
 
     .hero-content {
@@ -237,13 +245,6 @@
 
     .hero-text h1 .credit-line {
       width: 100%;
-    }
-
-    .hero-text h1 .credit-highlight {
-      display: inline-block;
-      max-width: 100%;
-      box-sizing: border-box;
-      white-space: nowrap;
     }
 
     .subtitle {
@@ -272,5 +273,10 @@
     .hero-text h1 .credit-highlight {
       white-space: normal;
     }
+
+    .hero-text h1 .credit-second-line {
+      display: block;
+    }
   }
+
 </style>

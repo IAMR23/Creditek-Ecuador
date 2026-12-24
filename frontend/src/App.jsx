@@ -155,6 +155,9 @@ const VendedorTiktok = lazy(() => import("./pages/Vendedores/Tiktok"));
 const SolicitudesUphone = lazy(() => import("./pages/Uphone/SolicitudesUphone"));
 const GastoCombustible = lazy(() => import("./pages/Logistica/GastoCombustible"));
 const ReporteGestionesSupervisores = lazy(() => import("./pages/Supervisores/ReporteGestiones"));
+const CargarVentasEntregasSupervisores = lazy(() =>
+  import("./pages/Supervisores/CargarVentasEntregas"),
+);
 
 const emptyAuth = {
   isAuthenticated: false,
@@ -376,6 +379,15 @@ function App() {
                   element={protect(
                     <Suspense fallback={<div className="p-4">Cargando...</div>}><ReporteGestionesSupervisores /></Suspense>,
                     "/supervisores/reporte-gestiones",
+                  )}
+                />
+                <Route
+                  path="supervisores/cargas"
+                  element={protect(
+                    <Suspense fallback={<div className="p-4">Cargando...</div>}>
+                      <CargarVentasEntregasSupervisores />
+                    </Suspense>,
+                    "/supervisores/cargas",
                   )}
                 />
                 <Route path="powerbi" element={protect(<Powerbi />, "/powerbi")} />

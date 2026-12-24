@@ -52,7 +52,8 @@ const crearVentaCompleta = async (req, res) => {
 
     cliente.correo = normalizarCorreo(cliente.correo);
 
-    const usuarioAgenciaId = req.user?.usuarioAgenciaId;
+    const usuarioAgenciaId =
+      req.usuarioAgenciaDestinoId || req.user?.usuarioAgenciaId;
     if (!usuarioAgenciaId) {
       await t.rollback();
       return res.status(400).json({
