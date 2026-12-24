@@ -148,6 +148,30 @@ const authenticate = async (req, res, next) => {
   }
 };
 
+// Autenticacion para recursos ligados directamente al usuario, sin exigir
+// una relacion usuario-agencia activa.
+const authenticateIdentity = (req, res, next) => {
+  try {
+    const header = req.headers.authorization || "";
+    const token = header.startsWith("Bearer ") ? header.slice(7) : null;
+    if (!token) return res.status(401).json({ code: "TOKEN_MISSING", message: "No token" });
+
+    const decoded = jwt.verify(token, JWT_SECRET);
+    const usuario = decoded?.usuario;
+    if (!usuario?.id) {
+      return res.status(401).json({ code: "TOKEN_INVALID", message: "Token invalido" });
+    }
+
+    req.user = { id: usuario.id, rol: usuario.rol?.nombre || null };
+    next();
+  } catch (error) {
+    return res.status(401).json({
+      code: error.name === "TokenExpiredError" ? "TOKEN_EXPIRED" : "TOKEN_INVALID",
+      message: error.name === "TokenExpiredError" ? "Token expirado" : "Token invalido",
+    });
+  }
+};
+
 const requirePermission = (...permisosPermitidos) => (req, res, next) => {
   const permisosUsuario = (req.user?.permisos || []).map(normalize);
   const permisosRequeridos = permisosPermitidos.flat().map(normalize);
@@ -176,4 +200,4 @@ const requireAdminRole = (req, res, next) => {
   next();
 };
 
-module.exports = { authenticate, requirePermission, requireAdminRole };
+module.exports = { authenticate, authenticateIdentity, requirePermission, requireAdminRole };

@@ -113,6 +113,7 @@ exports.calcularEstadisticasVentas = (ventas = [], fechaInicio = null) => {
     margenPorcentualTotal: 0,
 
     porVendedor: {},
+    porAgenciaVendedor: {},
     indicadorEngancheJavierPorVendedor: {},
     indicadorEngancheJavierPorSemana: {},
     porAgencia: {},
@@ -287,6 +288,13 @@ exports.calcularEstadisticasVentas = (ventas = [], fechaInicio = null) => {
     const local = normalizarTexto(v.local);
     if (local) {
       stats.porAgencia[local] = (stats.porAgencia[local] || 0) + 1;
+    }
+
+    if (vendedor) {
+      const agenciaVendedor = local || "Sin agencia";
+      stats.porAgenciaVendedor[agenciaVendedor] ??= {};
+      stats.porAgenciaVendedor[agenciaVendedor][vendedor] =
+        (stats.porAgenciaVendedor[agenciaVendedor][vendedor] || 0) + 1;
     }
 
     const origen = normalizarTexto(v.origen);

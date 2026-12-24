@@ -187,4 +187,20 @@ describe("calcularEstadisticasVentas", () => {
       "Sin origen": { "Semana 2": 1 },
     });
   });
+
+  test("agrupa los vendedores dentro de su agencia", () => {
+    const estadisticas = calcularEstadisticasVentas([
+      { local: "Martha Bucaram", vendedor: "Ana" },
+      { local: "Martha Bucaram", vendedor: "Ana" },
+      { local: "Martha Bucaram", vendedor: "Luis" },
+      { local: "Sangolqui", vendedor: "Maria" },
+      { local: "", vendedor: "Sin asignar" },
+    ]);
+
+    expect(estadisticas.porAgenciaVendedor).toEqual({
+      "Martha Bucaram": { Ana: 2, Luis: 1 },
+      Sangolqui: { Maria: 1 },
+      "Sin agencia": { "Sin asignar": 1 },
+    });
+  });
 });

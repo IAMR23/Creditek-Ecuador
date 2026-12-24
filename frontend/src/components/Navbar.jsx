@@ -1,6 +1,6 @@
 /* eslint-disable react/prop-types */
 import { Link, useNavigate } from "react-router-dom";
-import { FaSignOutAlt, FaUserClock } from "react-icons/fa";
+import { FaSignOutAlt, FaUserCircle, FaUserClock } from "react-icons/fa";
 import AlertasPersonalModal from "./AlertasPersonalModal";
 import { socket } from "../socket/socket";
 import { useCallback, useEffect, useState } from "react";
@@ -210,6 +210,18 @@ function Navbar({ auth, setAuth }) {
           {/* Acciones */}
           <div className="absolute right-0 flex items-center gap-2 sm:gap-4 md:static">
             <AsesorDisponibilidadNavbar auth={auth} />
+
+            {auth.isAuthenticated && (
+              <Link
+                to="/mi-usuario"
+                aria-label="Abrir Mi usuario"
+                title="Mi usuario"
+                className="flex shrink-0 flex-col items-center text-green-200 transition hover:text-green-400"
+              >
+                <FaUserCircle size={23} />
+                <span className="hidden text-[10px] font-bold uppercase sm:block">Mi usuario</span>
+              </Link>
+            )}
 
             {puedeVerAlertasPersonal && (
               <button

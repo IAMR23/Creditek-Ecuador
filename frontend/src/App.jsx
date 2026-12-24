@@ -9,6 +9,7 @@ import VendedorPanel from "./pages/Vendedores/VendedoresPanel";
 import StockPorAgencias from "./pages/Vendedores/StockPorAgencias";
 import Usuarios from "./pages/Admin/Usuarios";
 import SidebarLayout from "./components/SidebarLayout";
+import MiUsuario from "./pages/MiUsuario";
 import Agencias from "./pages/Admin/Agencias";
 import UsuariosAgencias from "./pages/Admin/UsuariosAgencias";
 import Entregas from "./pages/Logistica/Entregas";
@@ -726,6 +727,19 @@ function App() {
                   )}
                 />
               </Route>
+
+              <Route
+                path="mi-usuario"
+                element={
+                  <ProtectedRoute
+                    isAuthenticated={auth.isAuthenticated}
+                    rol={auth.rol}
+                    permisos={auth.permisos || []}
+                  >
+                    <MiUsuario auth={auth} />
+                  </ProtectedRoute>
+                }
+              />
 
               <Route
                 path="recuperar-permisos"

@@ -227,7 +227,7 @@ function FormularioContenidoRapido({
         <p className="text-xs font-black text-slate-700">{titulo}</p>
       </div>
 
-      <div className="space-y-2">
+      <div className="grid gap-2 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(8rem,0.8fr)_minmax(16rem,1.2fr)]">
         <label className="block">
           <span className="sr-only">Dispositivo o producto</span>
           <input
@@ -240,36 +240,34 @@ function FormularioContenidoRapido({
           />
         </label>
 
-        <div className="grid grid-cols-2 gap-2">
-          <label>
-            <span className="sr-only">Tipo de contenido</span>
-            <select
-              value={contenido.tipoContenido}
-              onChange={(event) =>
-                onChange("tipoContenido", event.target.value)
-              }
-              disabled={guardando}
-              className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 disabled:opacity-60"
-            >
-              <option value="">Tipo de contenido</option>
-              {TIPOS_CONTENIDO_INICIALES.map((tipo) => (
-                <option key={tipo} value={tipo}>
-                  {tipo}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            <span className="sr-only">Fecha de pauta</span>
-            <input
-              type="date"
-              value={contenido.fecha}
-              onChange={(event) => onChange("fecha", event.target.value)}
-              disabled={guardando}
-              className="w-full rounded-lg border border-slate-200 bg-white px-2 py-2 text-[11px] outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 disabled:opacity-60"
-            />
-          </label>
-        </div>
+        <label>
+          <span className="sr-only">Tipo de contenido</span>
+          <select
+            value={contenido.tipoContenido}
+            onChange={(event) =>
+              onChange("tipoContenido", event.target.value)
+            }
+            disabled={guardando}
+            className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 disabled:opacity-60"
+          >
+            <option value="">Tipo de contenido</option>
+            {TIPOS_CONTENIDO_INICIALES.map((tipo) => (
+              <option key={tipo} value={tipo}>
+                {tipo}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <span className="sr-only">Fecha de pauta</span>
+          <input
+            type="date"
+            value={contenido.fecha}
+            onChange={(event) => onChange("fecha", event.target.value)}
+            disabled={guardando}
+            className="w-full rounded-lg border border-slate-200 bg-white px-2 py-2 text-[11px] outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 disabled:opacity-60"
+          />
+        </label>
 
         <div className="grid grid-cols-3 gap-1">
           <CheckCumplimiento
@@ -294,7 +292,7 @@ function FormularioContenidoRapido({
             icon={<Music2 size={13} aria-hidden="true" />}
             red="TK"
             nombreRed="TikTok"
-            color="text-slate-800"
+            color="text-teal-700"
             checked={contenido.cumplidoTiktok}
             disabled={guardando}
             onChange={(cumplido) => onChange("cumplidoTiktok", cumplido)}
@@ -335,7 +333,7 @@ function TarjetaResumen({ icon, label, value, detail }) {
           <p className="text-xs font-bold uppercase tracking-wide text-slate-400">
             {label}
           </p>
-          <p className="text-2xl font-black text-slate-800">{value}</p>
+          <p className="text-2xl font-black text-emerald-950">{value}</p>
           <p className="text-xs text-slate-500">{detail}</p>
         </div>
       </div>
@@ -379,7 +377,7 @@ function ChecksRedesCalendario({ evento, disabled, onChange }) {
       <CheckCumplimiento
         red="TK"
         nombreRed="TikTok"
-        color="text-slate-800"
+        color="text-teal-700"
         checked={Boolean(evento.cumplidoTiktok)}
         disabled={disabled}
         onChange={(cumplido) =>
@@ -500,7 +498,7 @@ function CalendarioPautas({
         <div>
           <div className="flex items-center gap-2 text-emerald-700">
             <CalendarDays size={20} aria-hidden="true" />
-            <h2 className="text-lg font-black text-slate-800">
+            <h2 className="text-lg font-black text-emerald-950">
               Calendario de contenidos
             </h2>
           </div>
@@ -1281,10 +1279,10 @@ export default function PautasMarketing() {
   return (
     <div className="min-h-full bg-slate-50 px-4 py-6 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-[1700px]">
-        <section className="overflow-hidden rounded-3xl bg-gradient-to-r from-neutral-950 via-neutral-900 to-emerald-950 p-6 text-white shadow-lg sm:p-8">
+        <section className="overflow-hidden rounded-3xl border border-emerald-200 bg-gradient-to-r from-emerald-100 via-teal-50 to-cyan-100 p-6 text-emerald-950 shadow-lg sm:p-8">
           <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
             <div className="max-w-3xl">
-              <div className="mb-3 flex items-center gap-2 text-emerald-300">
+              <div className="mb-3 flex items-center gap-2 text-emerald-700">
                 <Megaphone size={20} aria-hidden="true" />
                 <span className="text-xs font-bold uppercase tracking-[0.2em]">
                   Marketing
@@ -1293,7 +1291,7 @@ export default function PautasMarketing() {
               <h1 className="text-3xl font-black tracking-tight sm:text-4xl">
                 Páginas y contenido pautado
               </h1>
-              <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-300 sm:text-base">
+              <p className="mt-2 max-w-2xl text-sm leading-6 text-emerald-800 sm:text-base">
                 Registra cada página una sola vez y agrega debajo todos los
                 productos y formatos de contenido que se hayan pautado.
               </p>
@@ -1302,7 +1300,7 @@ export default function PautasMarketing() {
             <button
               type="button"
               onClick={abrirNuevo}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-3 text-sm font-bold text-neutral-950 shadow-lg shadow-emerald-950/30 transition hover:bg-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-300"
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-emerald-200 transition hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-300"
             >
               <Plus size={19} aria-hidden="true" />
               Nueva página
@@ -1429,11 +1427,11 @@ export default function PautasMarketing() {
         </section>
 
         {loading ? (
-          <div className="mt-6 grid snap-x snap-mandatory grid-flow-col auto-cols-[82%] items-start gap-4 overflow-x-auto pb-4 sm:auto-cols-[calc((100%_-_1rem)/2)] lg:auto-cols-[calc((100%_-_3rem)/4)]">
+          <div className="mt-6 flex flex-col gap-4">
             {Array.from({ length: 4 }).map((_, index) => (
               <div
                 key={index}
-                className="h-[25rem] snap-start animate-pulse rounded-2xl border border-slate-200 bg-white"
+                className="h-[25rem] animate-pulse rounded-2xl border border-slate-200 bg-white"
               />
             ))}
           </div>
@@ -1442,7 +1440,7 @@ export default function PautasMarketing() {
             <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
               <ImagePlus size={30} aria-hidden="true" />
             </div>
-            <h2 className="mt-4 text-xl font-bold text-slate-800">
+            <h2 className="mt-4 text-xl font-bold text-emerald-950">
               {pautas.length
                 ? "No hay coincidencias"
                 : "Aún no hay páginas registradas"}
@@ -1464,7 +1462,7 @@ export default function PautasMarketing() {
             )}
           </section>
         ) : (
-          <div className="mt-6 grid snap-x snap-mandatory grid-flow-col auto-cols-[82%] items-start gap-4 overflow-x-auto pb-4 sm:auto-cols-[calc((100%_-_1rem)/2)] lg:auto-cols-[calc((100%_-_3rem)/4)]">
+          <div className="mt-6 flex flex-col gap-4">
             {pautasFiltradas.map((pauta) => {
               const todosLosContenidos = obtenerContenidos(pauta);
               const contenidos = todosLosContenidos
@@ -1489,64 +1487,67 @@ export default function PautasMarketing() {
               return (
                 <article
                   key={pauta.id}
-                  className="group snap-start overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-lg"
+                  className="group grid w-full overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-lg lg:grid-cols-[20rem_minmax(0,1fr)]"
                 >
-                  <div className="relative aspect-[16/9] overflow-hidden bg-slate-100">
-                    <ImagenPauta
-                      key={pauta.imagen}
-                      src={resolverImagen(pauta.imagen)}
-                      alt={`Pauta de ${pauta.nombrePagina}`}
-                    />
-                    <div className="absolute right-3 top-3 flex gap-2 opacity-100 transition sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
-                      <button
-                        type="button"
-                        onClick={() => abrirEdicion(pauta)}
-                        className="rounded-lg bg-white/95 p-2 text-slate-700 shadow-md transition hover:bg-emerald-50 hover:text-emerald-700"
-                        aria-label={`Editar ${pauta.nombrePagina}`}
-                      >
-                        <Pencil size={16} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => eliminarPauta(pauta)}
-                        className="rounded-lg bg-white/95 p-2 text-slate-700 shadow-md transition hover:bg-red-50 hover:text-red-600"
-                        aria-label={`Eliminar ${pauta.nombrePagina}`}
-                      >
-                        <Trash2 size={16} />
-                      </button>
+                  <div className="border-b border-slate-100 lg:border-b-0 lg:border-r">
+                    <div className="relative h-48 overflow-hidden bg-slate-100">
+                      <ImagenPauta
+                        key={pauta.imagen}
+                        src={resolverImagen(pauta.imagen)}
+                        alt={`Pauta de ${pauta.nombrePagina}`}
+                      />
+                      <div className="absolute right-3 top-3 flex gap-2 opacity-100 transition sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
+                        <button
+                          type="button"
+                          onClick={() => abrirEdicion(pauta)}
+                          className="rounded-lg bg-white/95 p-2 text-slate-700 shadow-md transition hover:bg-emerald-50 hover:text-emerald-700"
+                          aria-label={`Editar ${pauta.nombrePagina}`}
+                        >
+                          <Pencil size={16} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => eliminarPauta(pauta)}
+                          className="rounded-lg bg-white/95 p-2 text-slate-700 shadow-md transition hover:bg-red-50 hover:text-red-600"
+                          aria-label={`Eliminar ${pauta.nombrePagina}`}
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="p-3.5">
+                      <h2 className="break-words text-base font-black leading-tight text-emerald-950">
+                        {pauta.nombrePagina}
+                      </h2>
+
+                      <p className="mt-4 text-[11px] font-bold uppercase tracking-wide text-slate-400">
+                        Cantidad de seguidores
+                      </p>
+                      <div className="mt-2 grid grid-cols-3 gap-2">
+                        <Seguidores
+                          icon={<Facebook size={16} aria-hidden="true" />}
+                          red="FB"
+                          cantidad={pauta.seguidoresFacebook}
+                          color="text-blue-600"
+                        />
+                        <Seguidores
+                          icon={<Instagram size={16} aria-hidden="true" />}
+                          red="IG"
+                          cantidad={pauta.seguidoresInstagram}
+                          color="text-fuchsia-600"
+                        />
+                        <Seguidores
+                          icon={<Music2 size={16} aria-hidden="true" />}
+                          red="TK"
+                          cantidad={pauta.seguidoresTiktok}
+                          color="text-teal-700"
+                        />
+                      </div>
                     </div>
                   </div>
 
-                  <div className="p-3.5">
-                    <h2 className="break-words text-base font-black leading-tight text-slate-800">
-                      {pauta.nombrePagina}
-                    </h2>
-
-                    <p className="mt-4 text-[11px] font-bold uppercase tracking-wide text-slate-400">
-                      Cantidad de seguidores
-                    </p>
-                    <div className="mt-2 grid grid-cols-3 gap-2">
-                      <Seguidores
-                        icon={<Facebook size={16} aria-hidden="true" />}
-                        red="FB"
-                        cantidad={pauta.seguidoresFacebook}
-                        color="text-blue-600"
-                      />
-                      <Seguidores
-                        icon={<Instagram size={16} aria-hidden="true" />}
-                        red="IG"
-                        cantidad={pauta.seguidoresInstagram}
-                        color="text-fuchsia-600"
-                      />
-                      <Seguidores
-                        icon={<Music2 size={16} aria-hidden="true" />}
-                        red="TK"
-                        cantidad={pauta.seguidoresTiktok}
-                        color="text-slate-800"
-                      />
-                    </div>
-
-                    <div className="mt-5 border-t border-slate-100 pt-4">
+                  <div className="min-w-0 p-4 lg:p-5">
                       <div className="mb-3 flex items-center justify-between gap-3">
                         <div>
                           <p className="text-[11px] font-bold uppercase tracking-wide text-slate-400">
@@ -1613,7 +1614,7 @@ export default function PautasMarketing() {
                           return (
                             <div
                             key={`${contenido.producto}-${contenido.tipoContenido}-${contenido.fecha}-${contenido.indiceOriginal}`}
-                            className="rounded-xl border border-slate-100 bg-slate-50 p-2.5"
+                            className="grid gap-2 rounded-xl border border-slate-100 bg-slate-50 p-2.5 md:grid-cols-[minmax(12rem,1fr)_minmax(18rem,1.2fr)] md:items-center"
                           >
                             <div className="flex items-center gap-2">
                               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white text-xs font-black text-emerald-700 shadow-sm">
@@ -1661,7 +1662,7 @@ export default function PautasMarketing() {
                                </div>
                              </div>
 
-                            <div className="mt-2 grid grid-cols-3 gap-1 border-t border-slate-200 pt-2">
+                            <div className="grid grid-cols-3 gap-1 border-t border-slate-200 pt-2 md:border-l md:border-t-0 md:pl-2 md:pt-0">
                               <CheckCumplimiento
                                 icon={<Facebook size={13} aria-hidden="true" />}
                                 red="FB"
@@ -1708,7 +1709,7 @@ export default function PautasMarketing() {
                                 icon={<Music2 size={13} aria-hidden="true" />}
                                 red="TK"
                                 nombreRed="TikTok"
-                                color="text-slate-800"
+                                color="text-teal-700"
                                 checked={Boolean(contenido.cumplidoTiktok)}
                                 disabled={
                                   guardandoContenidoPauta ||
@@ -1740,7 +1741,6 @@ export default function PautasMarketing() {
                           />
                         )}
                       </div>
-                    </div>
                   </div>
                 </article>
               );
@@ -1762,7 +1762,7 @@ export default function PautasMarketing() {
 
       {modalAbierto && (
         <div
-          className="fixed inset-0 z-[80] flex items-center justify-center bg-neutral-950/70 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-emerald-950/45 p-4 backdrop-blur-sm"
           role="dialog"
           aria-modal="true"
           aria-labelledby="titulo-modal-pauta"
@@ -1772,7 +1772,7 @@ export default function PautasMarketing() {
         >
           <form
             onSubmit={guardarPauta}
-            className="max-h-[94vh] w-full max-w-4xl overflow-y-auto rounded-3xl bg-white shadow-2xl"
+            className="max-h-[94vh] w-full max-w-7xl overflow-y-auto rounded-3xl bg-white shadow-2xl"
           >
             <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-200 bg-white px-5 py-4 sm:px-7">
               <div>
@@ -1781,7 +1781,7 @@ export default function PautasMarketing() {
                 </p>
                 <h2
                   id="titulo-modal-pauta"
-                  className="text-xl font-black text-slate-800"
+                  className="text-xl font-black text-emerald-950"
                 >
                   {editando ? "Editar página y contenidos" : "Nueva página"}
                 </h2>
@@ -1790,7 +1790,7 @@ export default function PautasMarketing() {
                 type="button"
                 onClick={cerrarModal}
                 disabled={guardando}
-                className="rounded-xl p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 disabled:opacity-50"
+                className="rounded-xl p-2 text-slate-500 transition hover:bg-emerald-50 hover:text-emerald-800 disabled:opacity-50"
                 aria-label="Cerrar formulario"
               >
                 <X size={22} />
@@ -1900,7 +1900,7 @@ export default function PautasMarketing() {
                       />
                     </label>
                     <label>
-                      <span className="mb-1 flex items-center gap-1 text-xs font-bold text-slate-800">
+                      <span className="mb-1 flex items-center gap-1 text-xs font-bold text-teal-700">
                         <Music2 size={14} aria-hidden="true" /> TikTok
                       </span>
                       <input
@@ -1923,7 +1923,7 @@ export default function PautasMarketing() {
             <section className="border-t border-slate-100 px-5 pb-6 pt-5 sm:px-7">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h3 className="text-base font-black text-slate-800">
+                  <h3 className="text-base font-black text-emerald-950">
                     Contenidos de esta página
                   </h3>
                   <p className="text-sm text-slate-500">
@@ -1940,7 +1940,7 @@ export default function PautasMarketing() {
                 </button>
               </div>
 
-              <div className="space-y-3">
+              <div className="space-y-3 overflow-x-auto pb-2">
                 {form.contenidos.length === 0 && (
                   <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 px-5 py-8 text-center text-sm text-slate-500">
                     No hay contenidos agregados. Puedes guardar la página así o
@@ -1950,7 +1950,7 @@ export default function PautasMarketing() {
                 {form.contenidos.map((contenido, index) => (
                   <div
                     key={contenido.clave}
-                    className="grid gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 lg:grid-cols-[auto_1.1fr_1fr_0.8fr_auto] lg:items-end"
+                    className="grid min-w-[68rem] grid-cols-[auto_minmax(14rem,1.2fr)_minmax(13rem,1fr)_minmax(11rem,0.8fr)_minmax(18rem,1.35fr)_auto] items-end gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4"
                   >
                     <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white text-sm font-black text-emerald-700 shadow-sm">
                       {index + 1}
@@ -2014,19 +2014,9 @@ export default function PautasMarketing() {
                       />
                     </label>
 
-                    <button
-                      type="button"
-                      onClick={() => quitarContenido(contenido.clave)}
-                      className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-400 transition hover:bg-red-50 hover:text-red-600"
-                      aria-label={`Eliminar contenido ${index + 1}`}
-                      title="Eliminar contenido"
-                    >
-                      <Trash2 size={18} />
-                    </button>
-
-                    <fieldset className="lg:col-span-3 lg:col-start-2">
+                    <fieldset>
                       <legend className="mb-2 text-xs font-bold text-slate-600">
-                        Cumplimiento de este contenido
+                        Cumplimiento
                       </legend>
                       <div className="grid grid-cols-3 gap-2">
                         <CheckCumplimiento
@@ -2061,7 +2051,7 @@ export default function PautasMarketing() {
                           icon={<Music2 size={14} aria-hidden="true" />}
                           red="TikTok"
                           nombreRed="TikTok"
-                          color="text-slate-800"
+                          color="text-teal-700"
                           checked={contenido.cumplidoTiktok}
                           onChange={(cumplido) =>
                             cambiarContenido(
@@ -2073,6 +2063,16 @@ export default function PautasMarketing() {
                         />
                       </div>
                     </fieldset>
+
+                    <button
+                      type="button"
+                      onClick={() => quitarContenido(contenido.clave)}
+                      className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-400 transition hover:bg-red-50 hover:text-red-600"
+                      aria-label={`Eliminar contenido ${index + 1}`}
+                      title="Eliminar contenido"
+                    >
+                      <Trash2 size={18} />
+                    </button>
                   </div>
                 ))}
               </div>

@@ -2648,6 +2648,7 @@ const connectDB = async () => {
       "202612140003-create-caja-usuario-entregas.sql",
       "202612140004-create-facturas-caja-entregas.sql",
       "202612150001-add-fecha-gastos-vendedores.sql",
+      "202612230001-create-fichas-ingreso-usuarios.sql",
     ]) {
       await sequelize.query(
         fs.readFileSync(path.join(__dirname, "../migrations", migration), "utf8"),

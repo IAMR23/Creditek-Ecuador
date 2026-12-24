@@ -191,6 +191,7 @@ connectDB()
     app.use("/auth", authRoutes);
     app.use("/usuario-agencia", usuario_agencia);
     app.use("/usuarios", usuario);
+    app.use("/api/mi-usuario", require("./routes/fichaIngresoUsuarioRoutes"));
     app.use("/clientes", cliente);
     app.use("/rol", rol);
     app.use("/dispositivos", dispositivos);
