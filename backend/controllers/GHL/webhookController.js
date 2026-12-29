@@ -5,6 +5,7 @@ const {
   actualizarCedulaContactoDesdeMensaje,
 } = require("../../services/ghlCedulaService");
 const opportunityWebhookService = require("../../services/ghlOpportunityWebhookService");
+const { etiquetarMensajeEntrante4800 } = require("../../services/ghlWhatsappTagService");
 const {
   findValueDeep,
   extraerTelefonoStevo,
@@ -130,6 +131,20 @@ async function recibirWebhookStevo(req, res) {
     } else {
       ghlResponse = { skipped: true, reason: "INVALID_OR_MISSING_PHONE" };
       console.warn("Webhook Stevo omitido: no contiene un telefono ecuatoriano valido.");
+    }
+
+    try {
+      const tagResult = await etiquetarMensajeEntrante4800({
+        payload, instancia: instanciaActual, isFromMe, upsertResponse: ghlResponse,
+      });
+      if (tagResult.status === "contact_not_found") {
+        console.warn("No se pudo etiquetar el contacto del WhatsApp 4800: falta el ID de GHL.");
+      }
+    } catch (tagError) {
+      console.error("Error al etiquetar el contacto del WhatsApp 4800 en GHL.", {
+        code: tagError.code || null,
+        status: tagError.upstreamStatus || tagError.statusCode || tagError.response?.status || null,
+      });
     }
 
     try {

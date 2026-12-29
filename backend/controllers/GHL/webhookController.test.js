@@ -4,6 +4,9 @@ jest.mock("../../services/ghlService", () => ({
 jest.mock("../../services/ghlCedulaService", () => ({
   actualizarCedulaContactoDesdeMensaje: jest.fn(),
 }));
+jest.mock("../../services/ghlWhatsappTagService", () => ({
+  etiquetarMensajeEntrante4800: jest.fn(),
+}));
 jest.mock("../../services/ghlOpportunityWebhookService", () => ({
   logWebhookMessage: jest.fn((message) => message),
   isValidWebhookSecret: jest.fn(),
@@ -12,6 +15,7 @@ jest.mock("../../services/ghlOpportunityWebhookService", () => ({
 }));
 
 const { enviarAGHL } = require("../../services/ghlService");
+const { etiquetarMensajeEntrante4800 } = require("../../services/ghlWhatsappTagService");
 const {
   actualizarCedulaContactoDesdeMensaje,
 } = require("../../services/ghlCedulaService");
@@ -21,7 +25,25 @@ describe("recibirWebhookStevo con actualizacion de cedula", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     enviarAGHL.mockResolvedValue({ ok: true });
+    etiquetarMensajeEntrante4800.mockResolvedValue({ status: "ignored" });
     actualizarCedulaContactoDesdeMensaje.mockResolvedValue({ status: "updated" });
+  });
+
+  test("un fallo al etiquetar no interrumpe el procesamiento del webhook", async () => {
+    enviarAGHL.mockResolvedValue({ contact: { id: "contact-1" } });
+    etiquetarMensajeEntrante4800.mockRejectedValue(new Error("error GHL"));
+    const payload = { device: { number: "0979104800" }, contact: { number: "0987981946" }, message: { text: "Hola" } };
+    const res = { status: jest.fn().mockReturnThis(), json: jest.fn().mockReturnThis() };
+    const consoleError = jest.spyOn(console, "error").mockImplementation(() => {});
+
+    await recibirWebhookStevo({ body: payload }, res);
+
+    expect(etiquetarMensajeEntrante4800).toHaveBeenCalledWith(expect.objectContaining({
+      payload, isFromMe: false, upsertResponse: { contact: { id: "contact-1" } },
+    }));
+    expect(actualizarCedulaContactoDesdeMensaje).toHaveBeenCalled();
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ ok: true }));
+    consoleError.mockRestore();
   });
 
   test("un error actualizando la cedula no interrumpe el webhook ni el envio actual", async () => {
