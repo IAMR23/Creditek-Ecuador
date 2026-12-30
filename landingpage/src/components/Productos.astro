@@ -1,30 +1,16 @@
 ---
-const items = [
-  {
-    type: "Producto",
-    title: "Celulares a Crédito",
-    desc: "Consulta celulares disponibles, alternativas de pago y la información necesaria para solicitar crédito.",
-    icon: "📱",
-  },
-  {
-    type: "Producto",
-    title: "Televisores a Crédito",
-    desc: "Consulta televisores para el hogar y las opciones de compra a crédito disponibles en Creditek.",
-    icon: "📺",
-  },
-  {
-    type: "Servicio",
-    title: "Solicitud de Crédito",
-    desc: "Completa la solicitud o consulta con un asesor para conocer el proceso y los requisitos aplicables.",
-    icon: "⚡",
-  },
-  {
-    type: "Servicio",
-    title: "Asesoría Personalizada",
-    desc: "Recibe información para comparar productos, requisitos y opciones disponibles antes de decidir.",
-    icon: "🤝",
-  },
+import { whatsappHref } from "../const/whatsapp";
+
+const promociones = [
+  { src: "/Celulares/env-17-pro-max-256gb-pantalla-frontal.webp", alt: "ENV 17 Pro Max, pantalla frontal" },
+  { src: "/Celulares/env-17-pro-max-256gb-naranja-pantalla-trasera.webp", alt: "ENV 17 Pro Max naranja, vista trasera" },
+  { src: "/Celulares/env-17-pro-max-256gb-naranja-con-audifonos-y-cargador.webp", alt: "ENV 17 Pro Max con audifonos y cargador" },
+  { src: "/Celulares/env-neo-pro-max-256gb-pantalla-frontal.webp", alt: "ENV Neo Pro Max, pantalla frontal" },
+  { src: "/Celulares/env-neo-pro-max-256gb-negro-vista-trasera.webp", alt: "ENV Neo Pro Max negro, vista trasera" },
+  { src: "/Celulares/env-neo-pro-max-256gb-detalle-camaras-traseras.webp", alt: "ENV Neo Pro Max, detalle de camaras" },
 ];
+
+
 ---
 
 <section id="productos-servicios" class="bg-black py-20">
@@ -33,7 +19,7 @@ const items = [
     <!-- Título -->
     <div class="text-center mb-14">
       <h2 class="text-4xl font-bold text-white">
-        Productos y Servicios
+        Promociones de temporada
       </h2>
       <p class="mx-auto mt-4 max-w-2xl text-gray-300">
         Consulta celulares y televisores, conoce el proceso de solicitud y recibe
@@ -41,38 +27,78 @@ const items = [
       </p>
     </div>
 
-    <!-- Cards -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
-      {items.map(item => (
-        <div class="group bg-white rounded-2xl p-6 shadow-md hover:shadow-2xl 
-                    transition-all duration-300 hover:-translate-y-2 border border-transparent 
-                    hover:border-green-500">
-
-          <!-- Icon -->
-          <div class="text-5xl mb-4 transition-transform duration-300 
-                      group-hover:scale-110">
-            {item.icon}
+    <div class="promo-carousel" aria-label="Promociones de temporada">
+      <div class="promo-track" tabindex="0" aria-label="Imagenes de celulares en promocion">
+        {promociones.map((promo) => (
+          <div class="promo-item">
+            <img src={promo.src} alt={promo.alt} loading="lazy" decoding="async" />
           </div>
-
-          <!-- Tipo -->
-          <span class="inline-block mb-2 text-sm font-semibold 
-                       text-green-600 bg-green-100 px-3 py-1 rounded-full">
-            {item.type}
-          </span>
-
-          <!-- Título -->
-          <h3 class="text-xl font-bold text-gray-800 mb-2 
-                     group-hover:text-green-600 transition-colors">
-            {item.title}
-          </h3>
-
-          <!-- Descripción -->
-          <p class="text-gray-600 text-sm">
-            {item.desc}
-          </p>
-        </div>
-      ))}
+        ))}
+      </div>
+      <button type="button" class="promo-arrow promo-prev" aria-label="Ver imagen anterior"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button>
+      <button type="button" class="promo-arrow promo-next" aria-label="Ver imagen siguiente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></button>
     </div>
+    <div class="flex justify-center">
+      <a href={whatsappHref} target="_blank" rel="noopener noreferrer" class="apply-outline promo-apply">Aplica ahora</a>
+    </div>
+
 
   </div>
 </section>
+
+<script>
+  document.querySelectorAll<HTMLElement>(".promo-carousel").forEach((carousel) => {
+    const slides = Array.from(carousel.querySelectorAll<HTMLElement>(".promo-item"));
+    if (!slides.length) return;
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let active = 0;
+    let paused = false;
+    const render = () => {
+      slides.forEach((slide, index) => {
+        let offset = (index - active + slides.length) % slides.length;
+        if (offset > Math.floor(slides.length / 2)) offset -= slides.length;
+        const depth = Math.abs(offset);
+        slide.style.setProperty("--offset", String(offset));
+        slide.style.setProperty("--scale", String(Math.max(0.65, 1 - depth * 0.12)));
+        slide.style.setProperty("--opacity", String(Math.max(0.35, 1 - depth * 0.2)));
+        slide.style.zIndex = String(slides.length - depth);
+      });
+    };
+    render();
+    carousel.querySelectorAll<HTMLButtonElement>(".promo-arrow").forEach((button) => {
+      button.addEventListener("click", () => {
+        active = (active + (button.classList.contains("promo-next") ? 1 : -1) + slides.length) % slides.length;
+        if (reducedMotion.matches) {
+          slides[active].scrollIntoView({ behavior: "instant", block: "nearest", inline: "center" });
+        } else {
+          render();
+        }
+      });
+    });
+    carousel.addEventListener("mouseenter", () => { paused = true; });
+    carousel.addEventListener("mouseleave", () => { paused = false; });
+    window.setInterval(() => {
+      if (paused || carousel.contains(document.activeElement) || document.hidden || reducedMotion.matches) return;
+      active = (active + 1) % slides.length;
+      render();
+    }, 4000);
+  });
+</script>
+
+<style>
+  #productos-servicios { scroll-margin-top: 5rem; }
+  .promo-carousel { position: relative; margin-bottom: 2rem; }
+  .promo-apply { --outline-radius: 4px 4px 28px 4px; display: inline-block; padding: 1rem 2rem; border-radius: 0 0 24px 0; background: #e86f0c; color: #fff; font-weight: 700; box-shadow: 0 10px 22px rgba(0,0,0,.2); transition: background-color .3s ease, transform .3s ease; }
+  .promo-apply:hover { background: #c95608; transform: translateY(-2px); }
+  .promo-arrow { display: flex; align-items: center; justify-content: center; padding: 0; position: absolute; z-index: 10; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; color: #fff; background: rgba(255,255,255,.15); border-radius: 50%; font-size: 2rem; line-height: 1; transition: background-color .2s ease; }
+  .promo-arrow svg { width: 20px; height: 20px; display: block; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+  .promo-arrow:hover, .promo-arrow:focus-visible { background: rgba(255,255,255,.3); }
+  .promo-prev { left: 0; }
+  .promo-next { right: 0; }
+  .promo-track { position: relative; height: 410px; overflow: hidden; perspective: 1200px; }
+  .promo-item { position: absolute; left: 50%; top: 50%; width: min(26%, 280px); height: 360px; border-radius: 1rem; overflow: hidden; transform: translate(-50%, -50%) translateX(calc(var(--offset, 0) * 83%)) scale(var(--scale, 1)); opacity: var(--opacity, 1); box-shadow: 0 14px 25px rgba(0, 0, 0, 0.18); transition: transform 0.75s ease, opacity 0.75s ease; }
+  .promo-item img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  @media (max-width: 767px) { .promo-track { height: 340px; } .promo-item { width: 43%; height: 300px; } }
+  @media (max-width: 480px) { .promo-track { height: 310px; } .promo-item { width: 55%; height: 270px; } }
+  @media (prefers-reduced-motion: reduce) { .promo-track { display: flex; gap: 1rem; overflow-x: auto; align-items: center; } .promo-item { position: relative; left: auto; top: auto; flex: 0 0 min(70%, 280px); transform: none; opacity: 1; transition: none; } }
+</style>

@@ -1,0 +1,56 @@
+---
+import { faqs } from "../const/preguntasFrecuentes";
+---
+<section class="bg-gray-50 px-6 py-20" aria-labelledby="preguntas-title">
+  <div class="mx-auto max-w-4xl">
+    <h2 id="preguntas-title" class="text-center text-4xl font-extrabold text-gray-800">Preguntas frecuentes</h2>
+    <div class="mt-10 space-y-4">
+      {faqs.map((faq) => (
+        <details class="faq-item rounded-xl border border-gray-200 bg-white shadow-sm">
+          <summary class="faq-question flex cursor-pointer items-center justify-between gap-4 p-6 text-lg font-bold text-gray-800">
+            <span>{faq.question}</span><span class="faq-icon" aria-hidden="true">+</span>
+          </summary>
+          <div class="faq-answer"><p class="px-6 pb-6 leading-7 text-gray-600">{faq.answer}</p></div>
+        </details>
+      ))}
+    </div>
+  </div>
+</section>
+<style>
+  .faq-answer { overflow: hidden; }
+  .faq-question { list-style: none; }
+  .faq-question::-webkit-details-marker { display: none; }
+  .faq-question:focus-visible { outline: 2px solid #e86f0c; outline-offset: 3px; border-radius: .75rem; }
+  .faq-icon { font-size: 1.75rem; line-height: 1; color: #e86f0c; transition: transform .2s ease; }
+  details[open] .faq-icon { transform: rotate(45deg); }
+  @media (prefers-reduced-motion: reduce) { .faq-icon { transition: none; } }
+</style>
+
+<script>
+  document.querySelectorAll<HTMLDetailsElement>(".faq-item").forEach((details) => {
+    const summary = details.querySelector<HTMLElement>("summary");
+    const answer = details.querySelector<HTMLElement>(".faq-answer");
+    if (!summary || !answer) return;
+    let animation: Animation | undefined;
+    let closing = false;
+    summary.addEventListener("click", (event) => {
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      event.preventDefault();
+      const opening = !details.open || closing;
+      const startHeight = answer.getBoundingClientRect().height;
+      animation?.cancel();
+      closing = !opening;
+      if (opening) details.open = true;
+      const endHeight = opening ? answer.scrollHeight : 0;
+      animation = answer.animate(
+        [{ height: `${startHeight}px`, opacity: opening ? 0 : 1 }, { height: `${endHeight}px`, opacity: opening ? 1 : 0 }],
+        { duration: 280, easing: "ease-in-out" },
+      );
+      animation.onfinish = () => {
+        if (!opening) details.open = false;
+        closing = false;
+        animation = undefined;
+      };
+    });
+  });
+</script>

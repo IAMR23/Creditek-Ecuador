@@ -1,20 +1,19 @@
 ---
 import SeoPage from "../../components/SeoPage.astro";
 
-const points = [
-  {
-    title: "Equipos actuales",
-    body: "Encuentra celulares a crédito para estudiar, trabajar, vender en línea o comunicarte mejor cada día.",
-  },
-  {
-    title: "Opciones en cuotas",
-    body: "Consulta alternativas de pago pensadas para que elijas un equipo según tu presupuesto y capacidad de pago.",
-  },
-  {
-    title: "Atención cercana",
-    body: "Recibe asesoría de Creditek Ecuador para comparar modelos, requisitos y opciones de crédito para tecnología.",
-  },
-];
+const { embedded = false } = Astro.props;
+
+// Cambia aqui la cuota semanal de cada equipo.
+const cuotas: Record<string, number> = {
+  "ENV 17 Pro Max": 12.67,
+  "ENV Neo Pro Max": 12.35,
+  "Honor X7e": 20.13,
+  "Infinix Hot 70": 15.02,
+  "Honor Play 20A": 14.16,
+  "Infinix Note 60 Pro": 27.22,
+  "Honor X5D": 14.41,
+  "Honor X8 ES": 22.76,
+};
 
 const products = [
   {
@@ -49,16 +48,15 @@ const products = [
     name: "Honor X8 ES",
     image: "/Honor_X8_ES.webp",
   },
-  {
-    name: "Honor X6D",
-    image: "/Honor_X6D.webp",
-  },
-];
+].map((product) => ({ ...product, cuota: cuotas[product.name] }));
+
+
 ---
 
 <SeoPage
+  embedded={embedded}
   title="Celulares a Crédito para Quito y toda la Sierra Ecuatoriana | Creditek"
-  description="Adquiere los celulares más vendidos del Ecuador con crédito directo, cuotas semanales, sin garante y sin papeleos. Envíos a Quito y toda la Sierra ecuatoriana."
+  description="Adquiere los celulares más vendidos del Ecuador con crédito directo. cuotas semanales, sin garante y sin papeleos. Envíos a Quito y toda la Sierra ecuatoriana."
   canonical="/celulares-a-credito/"
   h1="Celulares a Crédito para Quito y toda la Sierra Ecuatoriana"
   intro="En Creditek puedes adquirir los celulares más vendidos del Ecuador presentando tu cédula. Podrás aplicar a nuestro crédito directo con cuotitas semanales para tu mayor beneficio, sin garante y sin papeleos. Realizamos envíos a Quito y toda la Sierra ecuatoriana. Estás a una llamada de estrenar tu nuevo celular."
@@ -73,5 +71,4 @@ const products = [
   brandHero={true}
   hideHeroImage={false}
   products={products}
-  points={points}
 />

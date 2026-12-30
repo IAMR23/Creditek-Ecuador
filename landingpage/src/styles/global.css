@@ -1,3 +1,30 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+
+@property --outline-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+.apply-outline { position: relative; }
+.apply-outline::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: var(--outline-radius, inherit);
+  padding: 2px;
+  pointer-events: none;
+  --outline-angle: 0deg;
+  background: conic-gradient(#e86f0c 0deg, #e86f0c var(--outline-angle), transparent var(--outline-angle));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  transition: --outline-angle 0.65s linear;
+}
+.apply-outline:hover::after, .apply-outline:focus-visible::after { --outline-angle: 360deg; }
+@media (prefers-reduced-motion: reduce) {
+  .apply-outline::after { transition: none; }
+}

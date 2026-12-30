@@ -1,9 +1,13 @@
+---
+import { whatsappHref } from "../const/whatsapp";
+---
+
 <section class="hero">
   <div class="hero-content">
     <!-- IZQUIERDA -->
     <div class="hero-text">
       <h1>
-        Tu nuevo <span>celular</span> o <span>televisor</span> a Crédito directo,
+        Tu nuevo <span>celular</span> o <span>televisor</span> a Crédito directo.
         <span class="credit-line">
           <span class="credit-highlight">
             <span>SOLO CON TU</span> <span class="credit-second-line">CÉDULA</span>
@@ -16,9 +20,9 @@
       </p>
 
       <div class="hero-buttons">
-        <a href="/solicitud-credito/" class="btn btn-primary">Aplica ahora</a>
+        <a href={whatsappHref} target="_blank" rel="noopener noreferrer" class="btn btn-primary apply-outline">Aplica ahora</a>
         <a
-          href="https://wa.me/593962581977?text=Hola%2C%20quiero%20m%C3%A1s%20informaci%C3%B3n%20sobre%20el%20cr%C3%A9dito%20directo."
+          href={whatsappHref}
           class="btn btn-whatsapp"
           target="_blank"
           rel="noopener noreferrer"
@@ -39,10 +43,10 @@
     <!-- DERECHA -->
     <div class="hero-image">
       <img
-        src="/familia.png"
-        alt="Familia Creditek mostrando sus celulares"
-        width="1312"
-        height="1199"
+        src="/Creditek_2027.webp"
+        alt="Creditek 2027"
+        width="1448"
+        height="1086"
         loading="eager"
         decoding="async"
         fetchpriority="high"
@@ -110,19 +114,19 @@
 
   .hero-text h1 .credit-highlight {
     display: inline-block;
-    width: max-content;
+    max-width: 100%;
     box-sizing: border-box;
-    padding: 0.08em 0.28em 0.12em;
+    padding: 0.08em 0 0.12em;
     background: #000;
     border-radius: 0.18em;
     color: #fff;
     font-family: Arial, Helvetica, sans-serif;
-    font-size: clamp(1.55rem, 3.35vw, 3.6rem);
-    font-weight: 600;
+    font-size: clamp(1.2rem, 2.8vw, 3rem);
+    font-weight: 400;
     text-transform: uppercase;
     line-height: 1.15;
     letter-spacing: 0.01em;
-    white-space: nowrap;
+    white-space: normal;
     box-decoration-break: clone;
     -webkit-box-decoration-break: clone;
   }
@@ -158,6 +162,7 @@
   }
 
   .btn-primary {
+    --outline-radius: 4px 4px 28px 4px;
     background: #e86f0c;
     color: white;
   }

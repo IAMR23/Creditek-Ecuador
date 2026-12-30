@@ -1,20 +1,24 @@
 ---
 import SeoPage from "../../components/SeoPage.astro";
 
-const points = [
-  {
-    title: "Televisiones para tu hogar",
-    body: "Elige televisiones a crédito para renovar tu entretenimiento con asesoría y opciones adaptadas a tu presupuesto.",
-  },
-  {
-    title: "Variantes de búsqueda",
-    body: "Si buscas televisores a crédito, TV a crédito, televisiones en cuotas o televisores en cuotas, Creditek puede orientarte.",
-  },
-  {
-    title: "Compra con acompañamiento",
-    body: "Consulta requisitos, disponibilidad y alternativas de pago antes de adquirir una televisión a crédito.",
-  },
-];
+const { embedded = false } = Astro.props;
+
+// Cuotas por televisor; ajusta los valores y tamanos cuando sea necesario.
+const cuotasTelevisores: Record<string, number | undefined> = {
+  "RCA Playa": 11.99,
+  "RCA Carreras": 14.99,
+  "Innova Aventura": 15.99,
+  "ENV Volcan": 17.99,
+  "ENV Dragon": 20.99,
+};
+
+const televisores = [
+  { name: "Televisor - 32 pulgadas", cuotaKey: "RCA Playa", image: "/TVs/RCA_Playa.webp" },
+  { name: "Televisor - 40 pulgadas", cuotaKey: "RCA Carreras", image: "/TVs/RCA_Carreras.webp" },
+  { name: "Televisor - 43 pulgadas", cuotaKey: "Innova Aventura", image: "/TVs/Innova_Aventura.webp" },
+  { name: "Televisor - 50 pulgadas", cuotaKey: "ENV Volcan", image: "/TVs/ENV_Volcan.webp" },
+  { name: "Televisor - 55 pulgadas", cuotaKey: "ENV Dragon", image: "/TVs/ENV_Dragon.webp" },
+].map((product) => ({ ...product, cuota: cuotasTelevisores[product.cuotaKey] }));
 
 const faqs = [
   {
@@ -29,8 +33,9 @@ const faqs = [
 ---
 
 <SeoPage
+  embedded={embedded}
   title="Televisores a Crédito para Quito y toda la Sierra Ecuatoriana | Creditek"
-  description="Adquiere los televisores más vendidos del Ecuador con crédito directo, cuotas semanales, sin garante y sin papeleos. Envíos a Quito y toda la Sierra ecuatoriana."
+  description="Adquiere los televisores más vendidos del Ecuador con crédito directo. cuotas semanales, sin garante y sin papeleos. Envíos a Quito y toda la Sierra ecuatoriana."
   canonical="/televisores-a-credito/"
   h1="Televisores a Crédito para Quito y toda la Sierra Ecuatoriana"
   intro="En Creditek puedes adquirir los televisores más vendidos del Ecuador presentando tu cédula. Podrás aplicar a nuestro crédito directo con cuotitas semanales para tu mayor beneficio, sin garante y sin papeleos. Realizamos envíos a Quito y toda la Sierra ecuatoriana. Estás a una llamada de estrenar tu nuevo televisor."
@@ -44,6 +49,6 @@ const faqs = [
   secondaryHref=""
   brandHero={true}
   hideHeroImage={false}
-  points={points}
-  faqs={faqs}
+  products={televisores}
+  faqs={embedded ? [] : faqs}
 />

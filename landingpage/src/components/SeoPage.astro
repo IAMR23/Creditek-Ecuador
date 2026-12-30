@@ -3,6 +3,7 @@ import Footer from "./Footer.astro";
 import NavBar from "./NavBar.astro";
 import Whatsapp from "./Whatsapp.astro";
 import Layout from "../layouts/Layout.astro";
+import { whatsappHref } from "../const/whatsapp";
 
 interface ContentItem {
   title: string;
@@ -18,9 +19,11 @@ interface ProductItem {
   name: string;
   image: string;
   alt?: string;
+  cuota?: number;
 }
 
 interface Props {
+  embedded?: boolean;
   title: string;
   description: string;
   canonical: string;
@@ -44,6 +47,7 @@ interface Props {
 }
 
 const {
+  embedded = false,
   title,
   description,
   canonical,
@@ -55,7 +59,7 @@ const {
   imageWidth = 1280,
   imageHeight = 853,
   ctaText = "Solicitar información",
-  ctaHref = "https://api.whatsapp.com/send/?phone=59396258 1977&text=Hola%2C+me+gustar%C3%ADa+obtener+m%C3%A1s+informaci%C3%B3n.&type=phone_number&app_absent=0",
+  ctaHref = whatsappHref,
   secondaryText = "Ver sucursales",
   secondaryHref = "/sucursales/",
   hideHero = false,
@@ -66,18 +70,17 @@ const {
   faqs = [],
 } = Astro.props;
 
+const PageWrapper = embedded ? "div" : Layout;
+const ContentWrapper = embedded ? "div" : "main";
 const showWhatsappCta = ctaText.trim().toLocaleLowerCase("es") === "aplica ahora";
-const whatsappHref = "https://wa.me/593962581977?text=Hola%2C%20quiero%20m%C3%A1s%20informaci%C3%B3n%20sobre%20el%20cr%C3%A9dito%20directo.";
-const productRows = Array.from(
-  { length: Math.ceil(products.length / 3) },
-  (_, index) => products.slice(index * 3, index * 3 + 3),
-);
+const effectiveCtaHref = showWhatsappCta ? whatsappHref : ctaHref;
+
 ---
 
-<Layout title={title} description={description} canonical={canonical} image={image}>
-  <NavBar solid={hideHero} />
+<PageWrapper {...(!embedded ? { title, description, canonical, image } : {})}>
+  {!embedded && <NavBar solid={hideHero} />}
 
-  <main class:list={[hideHero && "pt-12"]}>
+  <ContentWrapper class:list={[hideHero && "pt-12"]}>
     {
       !hideHero && (
         <section
@@ -100,9 +103,11 @@ const productRows = Array.from(
                   </p>
                 )
               }
-              <h1 class="max-w-4xl text-4xl font-extrabold leading-tight md:text-5xl">
-                {h1}
-              </h1>
+              {embedded ? (
+                <h2 class="max-w-4xl text-4xl font-extrabold leading-tight md:text-5xl">{h1}</h2>
+              ) : (
+                <h1 class="max-w-4xl text-4xl font-extrabold leading-tight md:text-5xl">{h1}</h1>
+              )}
               <p
                 class:list={[
                   "mt-6 max-w-2xl text-lg leading-8",
@@ -113,10 +118,10 @@ const productRows = Array.from(
               </p>
               <div class="mt-8 flex flex-col gap-4 sm:flex-row">
                 <a
-                  href={ctaHref}
-                  target={ctaHref.startsWith("http") ? "_blank" : undefined}
-                  rel={ctaHref.startsWith("http") ? "noopener noreferrer" : undefined}
-                  class="primary-cta"
+                  href={effectiveCtaHref}
+                  target={effectiveCtaHref.startsWith("http") ? "_blank" : undefined}
+                  rel={effectiveCtaHref.startsWith("http") ? "noopener noreferrer" : undefined}
+                  class="primary-cta apply-outline"
                 >
                   {ctaText}
                 </a>
@@ -178,37 +183,34 @@ const productRows = Array.from(
     }
 
     {
-      productRows.length > 0 && (
-        <section class="bg-white py-16" aria-label="Catálogo de celulares">
-          <div class="mx-auto max-w-6xl px-6">
-            <div class="space-y-16">
-              {productRows.map((row) => (
-                <div>
-                  <div class="grid grid-cols-1 gap-8 md:grid-cols-3">
-                    {row.map((product) => (
-                      <article class="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
-                        <div class="aspect-[9/16] bg-gray-50 p-5">
-                          <img
-                            src={product.image}
-                            alt={product.alt ?? product.name}
-                            loading="lazy"
-                            decoding="async"
-                            class="h-full w-full object-contain"
-                          />
-                        </div>
-                        <h2 class="px-5 py-4 text-center text-xl font-extrabold text-gray-800">
-                          {product.name}
-                        </h2>
-                      </article>
-                    ))}
+      products.length > 0 && (
+        <section class="bg-white py-16" aria-label="Cat?logo de equipos">
+          <div class="mx-auto max-w-7xl px-6 product-carousel">
+            <div class="product-track" tabindex="0" aria-label="Dispositivos disponibles">
+              {products.map((product) => (
+                <article class="product-card">
+                  <div class="product-image">
+                    <img src={product.image} alt={product.alt ?? product.name} loading="lazy" decoding="async" />
                   </div>
-                  <div class="mt-8 flex justify-center">
-                    <a href={ctaHref} class="primary-cta">
-                      {ctaText}
-                    </a>
+                  <h2 class="text-xl font-extrabold text-gray-800">{product.name}</h2>
+                  <p class="text-gray-500">Cuotas desde</p>
+                  <p class="text-2xl font-bold text-gray-800">{product.cuota !== undefined ? `$${product.cuota.toFixed(2)}` : "Consultar"}</p>
+                  <div class="payment-info">
+                    <p class="payment-label">
+                      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2.5" y="5" width="19" height="14" rx="2" /><path d="M2.5 9.5h19" /></svg>
+                      Paga con todas las tarjetas de cr&eacute;dito
+                    </p>
+                    <div class="payment-brands" aria-label="Visa, Mastercard, American Express y Diners Club">
+                      <img src="/payment-icons/visa.svg" alt="Visa" width="42" height="28" loading="lazy" /><img src="/payment-icons/mastercard.svg" alt="Mastercard" width="42" height="28" loading="lazy" /><img src="/payment-icons/amex.svg" alt="American Express" width="42" height="28" loading="lazy" /><img src="/payment-icons/diners.svg" alt="Diners Club" width="42" height="28" loading="lazy" />
+                    </div>
                   </div>
-                </div>
+                  <a href={effectiveCtaHref} target={effectiveCtaHref.startsWith("http") ? "_blank" : undefined} rel={effectiveCtaHref.startsWith("http") ? "noopener noreferrer" : undefined} class="primary-cta apply-outline mt-6">{ctaText}</a>
+                </article>
               ))}
+            </div>
+            <div class="carousel-controls" aria-label="Navegaci?n del cat?logo">
+              <button type="button" class="carousel-arrow" data-direction="-1" aria-label="Ver equipos anteriores">&#8249;</button>
+              <button type="button" class="carousel-arrow" data-direction="1" aria-label="Ver m&aacute;s equipos">&#8250;</button>
             </div>
           </div>
         </section>
@@ -251,13 +253,58 @@ const productRows = Array.from(
         </section>
       )
     }
-  </main>
+  </ContentWrapper>
 
-  <Whatsapp />
-  <Footer />
-</Layout>
+  {!embedded && <Whatsapp />}
+  {!embedded && <Footer />}
+</PageWrapper>
+
+<script>
+  document.querySelectorAll<HTMLElement>(".product-carousel").forEach((carousel) => {
+    const track = carousel.querySelector<HTMLElement>(".product-track");
+    carousel.querySelectorAll<HTMLButtonElement>(".carousel-arrow").forEach((button) => {
+      button.addEventListener("click", () => {
+        if (!track) return;
+        const card = track.querySelector<HTMLElement>(".product-card");
+        if (!card) return;
+        const gap = parseFloat(getComputedStyle(track).gap) || 0;
+        const direction = Number(button.dataset.direction);
+        const maxScroll = track.scrollWidth - track.clientWidth;
+        if (maxScroll <= 1) return;
+        const atStart = track.scrollLeft <= 1;
+        const atEnd = track.scrollLeft >= maxScroll - 1;
+        const destination = direction > 0 && atEnd ? 0
+          : direction < 0 && atStart ? maxScroll
+          : track.scrollLeft + (card.offsetWidth + gap) * direction;
+        const behavior = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
+        track.scrollTo({ left: destination, behavior });
+      });
+    });
+  });
+</script>
 
 <style>
+  .product-track { padding: 10px; display: grid; grid-auto-flow: column; grid-auto-columns: calc((100% - 4.5rem) / 4); gap: 1.5rem; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+  .product-track::-webkit-scrollbar { display: none; }
+  .product-card { scroll-snap-align: start; display: flex; flex-direction: column; align-items: center; text-align: center; padding: 1rem 1rem 1.5rem; border: 1px solid #e5e7eb; border-radius: 1rem; background: #fff; transition: transform 0.25s ease, box-shadow 0.25s ease; }
+  @media (hover: hover) { .product-card:hover { transform: scale(1.02); box-shadow: 0 10px 24px rgba(0, 0, 0, 0.13); } }
+  @media (prefers-reduced-motion: reduce) { .product-card { transition: none; } .product-card:hover { transform: none; } }
+  .product-card h2 { min-height: 3.5rem; display: flex; align-items: flex-end; justify-content: center; margin-bottom: 0.35rem; }
+  .product-image { width: 100%; height: 280px; margin-bottom: 1.5rem; }
+  .product-image img { width: 100%; height: 100%; object-fit: contain; }
+  .product-card .primary-cta { margin-top: auto; padding: 0.75rem 1.5rem; }
+  .payment-info { width: 100%; margin: 1rem 0 1.5rem; text-align: left; }
+  .payment-label { display: flex; justify-content: flex-start; align-items: center; gap: 0.35rem; color: #6b7280; font-size: 0.75rem; line-height: 1.3; }
+  .payment-label svg { width: 16px; height: 16px; flex: 0 0 16px; }
+  .payment-brands { display: flex; justify-content: flex-start; align-items: center; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.65rem; }
+  .payment-brands img { display: block; width: 38px; height: 25px; object-fit: contain; border-radius: 5px; }
+  .product-carousel { position: relative; }
+  .carousel-controls { position: absolute; inset: 0; display: flex; align-items: center; justify-content: space-between; pointer-events: none; }
+  .carousel-arrow { width: 44px; height: 44px; flex: 0 0 44px; border-radius: 50%; background: #f3f4f6; color: #1f2937; font-size: 2rem; line-height: 1; pointer-events: auto; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15); }
+  .carousel-arrow:hover { background: #e5e7eb; }
+  @media (max-width: 1023px) { .product-track { grid-auto-columns: calc((100% - 3rem) / 3); } }
+  @media (max-width: 767px) { .product-track { grid-auto-columns: calc((100% - 1.5rem) / 2); } .product-image { height: 220px; } }
+  @media (max-width: 480px) { .product-track { grid-auto-columns: 85%; } }
   .brand-hero {
     min-height: 100vh;
     min-height: 100dvh;
@@ -274,6 +321,7 @@ const productRows = Array.from(
   }
 
   .primary-cta {
+    --outline-radius: 4px 4px 28px 4px;
     padding: 1rem 2rem;
     border-radius: 0 0 24px 0;
     background: #e86f0c;

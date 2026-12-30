@@ -2,13 +2,15 @@
 import Footer from "../components/Footer.astro";
 import NavBar from "../components/NavBar.astro";
 import Banner from "../components/Banner.astro";
+import Celulares from "./celulares-a-credito/index.astro";
+import Televisores from "./televisores-a-credito/index.astro";
 import EmpresaEcuatoriana from "../components/EmpresaEcuatoriana.astro";
 import Layout from "../layouts/Layout.astro";
 import Whatsapp from "../components/Whatsapp.astro";
 import Productos from "../components/Productos.astro";
 import Credito from "../components/Credito.astro";
+import PreguntasFrecuentes from "../components/PreguntasFrecuentes.astro";
 import Branches from "../components/Branches.astro";
-import Testimonio from "../components/Testimonio.astro";
 import Contacto from "../components/Contacto.astro";
 import { FBURL, INS, TIKTOK } from "../const/constSocialNetworks";
 
@@ -49,15 +51,23 @@ const localBusiness = {
       <Banner />
     </section>
 
+    <section id="elegir-mi-celular" class="scroll-mt-20">
+      <Celulares embedded={true} />
+    </section>
+
+    <section id="elegir-mi-televisor" class="scroll-mt-20">
+      <Televisores embedded={true} />
+    </section>
+
+    <Productos />
+
     <EmpresaEcuatoriana />
 
     <Branches />
-
-    <Productos />
-    <Credito />
-    <section id="noticias">
-      <Testimonio />
-    </section>
+    <div id="informacion-credito" class="scroll-mt-20">
+      <Credito />
+      <PreguntasFrecuentes />
+    </div>
     <Contacto />
   </main>
 
