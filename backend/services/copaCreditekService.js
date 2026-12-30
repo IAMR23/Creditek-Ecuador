@@ -278,6 +278,7 @@ const obtenerVendedoresActivos = async () => {
   return Usuario.findAll({
     where: {
       activo: true,
+      fechaSalida: null,
       [Op.or]: [
         { rolId: { [Op.in]: rolIds } },
         ...(usuarioIds.length
@@ -411,7 +412,7 @@ const esVendedorActivo = async (usuarioId) => {
   if (rolIds.length === 0) return false;
 
   const usuario = await Usuario.findOne({
-    where: { id, activo: true },
+    where: { id, activo: true, fechaSalida: null },
     attributes: ["id", "rolId"],
   });
   if (!usuario) return false;

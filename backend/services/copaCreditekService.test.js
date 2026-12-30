@@ -435,7 +435,16 @@ describe("participación por rol del sistema RVE", () => {
     await obtenerVendedoresActivos();
     expect(Usuario.findAll.mock.calls[0][0].where).toEqual({
       activo: true,
+      fechaSalida: null,
       [Op.or]: [{ rolId: { [Op.in]: [4] } }, { id: { [Op.in]: [11] } }],
+    });
+  });
+
+  test("excluye de la configuración a usuarios con fecha de salida", async () => {
+    Usuario.findOne.mockResolvedValue(null);
+    expect(await esVendedorActivo(11)).toBe(false);
+    expect(Usuario.findOne.mock.calls[0][0].where).toEqual({
+      id: 11, activo: true, fechaSalida: null,
     });
   });
 
