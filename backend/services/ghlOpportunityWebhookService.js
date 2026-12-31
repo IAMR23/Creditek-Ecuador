@@ -124,14 +124,12 @@ async function processWebhookEvent(eventId, normalized) {
       processedAt: new Date(),
       lastError: null,
     }, { where: { id: eventId } });
-    if (!result.repartoOmitido) {
-      logWebhookResult({
-        eventId,
-        resultado: result.assigned ? "COMPLETED" : "IGNORED",
-        asignado: result.assigned,
-        motivo: result.tracePersisted === false ? "GHL_REALTIME_TRACE_ERROR" : result.code,
-      });
-    }
+    logWebhookResult({
+      eventId,
+      resultado: result.assigned ? "COMPLETED" : "IGNORED",
+      asignado: result.assigned,
+      motivo: result.tracePersisted === false ? "GHL_REALTIME_TRACE_ERROR" : result.code,
+    });
     return review ? { ...result, review } : result;
   } catch (error) {
     await WebhookEvento.update({

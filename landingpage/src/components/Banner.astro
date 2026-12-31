@@ -8,14 +8,12 @@ import { whatsappHref } from "../const/whatsapp";
     <div class="hero-text">
       <h1>
         Tu nuevo <span>celular</span> o <span>televisor</span> a Crédito directo.
-        <span class="credit-line">
-          <span class="credit-highlight">
-            <span>SOLO CON TU</span> <span class="credit-second-line">CÉDULA</span>
-          </span>
-        </span>
       </h1>
 
       <p class="subtitle">
+        <span class="credit-line">
+          <span class="credit-highlight">SOLO CON TU CÉDULA</span>
+        </span>
         Envios a <span>Quito</span> y toda la <span> Sierra Ecuatoriana</span>
       </p>
 
@@ -44,7 +42,7 @@ import { whatsappHref } from "../const/whatsapp";
     <div class="hero-image">
       <img
         src="/Creditek_2027.webp"
-        alt="Creditek 2027"
+        alt="Promocion Creditek 2027"
         width="1448"
         height="1086"
         loading="eager"
@@ -62,8 +60,10 @@ import { whatsappHref } from "../const/whatsapp";
     height: 100dvh;
     min-height: 100vh;
     min-height: 100dvh;
-    background-color: #38a430;
-    background-image: linear-gradient(115deg, rgba(0, 0, 0, 0.66) 0%, rgba(0, 0, 0, 0.38) 44%, rgba(0, 0, 0, 0) 100%);
+    background-color: #090909;
+    background-image:
+      linear-gradient(145deg, transparent 47%, rgba(255, 128, 0, 0.18) 48%, rgba(255, 145, 0, 0.8) 49%, #fff4b0 49.3%, #ff9c1a 49.7%, rgba(255, 115, 0, 0.2) 51%, transparent 54%),
+      linear-gradient(145deg, #211006 0%, #090909 62%);
     display: flex;
     align-items: center;
     overflow: hidden;
@@ -78,7 +78,7 @@ import { whatsappHref } from "../const/whatsapp";
     min-height: 0;
     box-sizing: border-box;
     margin: auto;
-    padding: clamp(5.5rem, 12vh, 7rem) 3.5rem 0;
+    padding: 0 3.5rem;
     display: grid;
     grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
     grid-template-rows: minmax(0, 1fr);
@@ -91,6 +91,7 @@ import { whatsappHref } from "../const/whatsapp";
     position: relative;
     z-index: 2;
     align-self: center;
+    padding-top: clamp(5.5rem, 12vh, 7rem);
     padding-bottom: clamp(1.5rem, 8vh, 5rem);
   }
 
@@ -107,12 +108,12 @@ import { whatsappHref } from "../const/whatsapp";
     color: #38a430;
   }
 
-  .hero-text h1 .credit-line {
+  .hero-text .credit-line {
     display: block;
     margin-top: 0.18em;
   }
 
-  .hero-text h1 .credit-highlight {
+  .hero-text .credit-highlight {
     display: inline-block;
     max-width: 100%;
     box-sizing: border-box;
@@ -120,19 +121,15 @@ import { whatsappHref } from "../const/whatsapp";
     background: #000;
     border-radius: 0.18em;
     color: #fff;
-    font-family: Arial, Helvetica, sans-serif;
+    font-family: "Segoe UI", Arial, sans-serif;
     font-size: clamp(1.2rem, 2.8vw, 3rem);
-    font-weight: 400;
+    font-weight: 300;
     text-transform: uppercase;
     line-height: 1.15;
     letter-spacing: 0.01em;
     white-space: normal;
     box-decoration-break: clone;
     -webkit-box-decoration-break: clone;
-  }
-
-  .hero-text h1 .credit-highlight > span {
-    color: #fff;
   }
 
   .subtitle {
@@ -204,21 +201,20 @@ import { whatsappHref } from "../const/whatsapp";
     display: flex;
     height: 100%;
     min-height: 0;
-    align-items: flex-end;
+    align-items: center;
     justify-content: flex-end;
   }
 
   .hero-image img {
     display: block;
-    width: auto;
+    width: 100%;
     max-width: 100%;
-    height: auto;
+    height: 100%;
     max-height: 100%;
     margin-left: auto;
     object-fit: contain;
-    object-position: right bottom;
-    transform: scale(1);
-    transform-origin: right bottom;
+    object-position: right center;
+    transform: translateY(2%);
     filter: drop-shadow(0 24px 28px rgba(0, 0, 0, 0.22));
   }
 
@@ -238,6 +234,7 @@ import { whatsappHref } from "../const/whatsapp";
     }
 
     .hero-text {
+      padding-top: 0;
       padding-bottom: 0.75rem;
     }
 
@@ -248,7 +245,7 @@ import { whatsappHref } from "../const/whatsapp";
       letter-spacing: -0.035em;
     }
 
-    .hero-text h1 .credit-line {
+    .hero-text .credit-line {
       width: 100%;
     }
 
@@ -268,19 +265,9 @@ import { whatsappHref } from "../const/whatsapp";
     }
 
     .hero-image img {
-      object-position: center bottom;
-      transform: scale(0.96);
-      transform-origin: center bottom;
-    }
-  }
-
-  @media (max-width: 430px) {
-    .hero-text h1 .credit-highlight {
-      white-space: normal;
-    }
-
-    .hero-text h1 .credit-second-line {
-      display: block;
+      object-position: center;
+      transform: translateY(-15%) scale(0.96, 1.1);
+      transform-origin: center;
     }
   }
 

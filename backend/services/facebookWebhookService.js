@@ -115,7 +115,10 @@ const guardarComentario = async (comentario) => {
 };
 
 const procesarPayload = async (payload) => {
-  console.log(`${WEBHOOK_LOG_PREFIX} evento recibido`, JSON.stringify(payload));
+  console.log(`${WEBHOOK_LOG_PREFIX} evento recibido`, {
+    object: payload?.object === "page" ? "page" : "otro",
+    entradas: Array.isArray(payload?.entry) ? payload.entry.length : 0,
+  });
 
   if (payload?.object !== "page") {
     console.log(`${WEBHOOK_LOG_PREFIX} objeto ignorado`, { object: payload?.object });
@@ -139,6 +142,7 @@ const procesarPayload = async (payload) => {
     }
   }
 
+  console.log(`${WEBHOOK_LOG_PREFIX} procesamiento finalizado`, { procesados, guardados, duplicados });
   return { procesados, guardados, duplicados };
 };
 

@@ -87,6 +87,7 @@ const effectiveCtaHref = showWhatsappCta ? whatsappHref : ctaHref;
           class:list={[
             "overflow-hidden pt-32 pb-20",
             brandHero ? "brand-hero text-white" : "bg-gray-50 text-gray-900",
+            embedded && ["/celulares-a-credito/", "/televisores-a-credito/"].includes(canonical) && "compact-product-hero",
           ]}
         >
           <div
@@ -117,6 +118,7 @@ const effectiveCtaHref = showWhatsappCta ? whatsappHref : ctaHref;
                 {intro}
               </p>
               <div class="mt-8 flex flex-col gap-4 sm:flex-row">
+                <div class="cta-pair">
                 <a
                   href={effectiveCtaHref}
                   target={effectiveCtaHref.startsWith("http") ? "_blank" : undefined}
@@ -145,6 +147,7 @@ const effectiveCtaHref = showWhatsappCta ? whatsappHref : ctaHref;
                     </a>
                   )
                 }
+                </div>
                 {
                   secondaryText && secondaryHref && (
                     <a
@@ -204,7 +207,14 @@ const effectiveCtaHref = showWhatsappCta ? whatsappHref : ctaHref;
                       <img src="/payment-icons/visa.svg" alt="Visa" width="42" height="28" loading="lazy" /><img src="/payment-icons/mastercard.svg" alt="Mastercard" width="42" height="28" loading="lazy" /><img src="/payment-icons/amex.svg" alt="American Express" width="42" height="28" loading="lazy" /><img src="/payment-icons/diners.svg" alt="Diners Club" width="42" height="28" loading="lazy" />
                     </div>
                   </div>
-                  <a href={effectiveCtaHref} target={effectiveCtaHref.startsWith("http") ? "_blank" : undefined} rel={effectiveCtaHref.startsWith("http") ? "noopener noreferrer" : undefined} class="primary-cta apply-outline mt-6">{ctaText}</a>
+                  <div class="cta-pair product-cta-pair">
+                    <a href={effectiveCtaHref} target={effectiveCtaHref.startsWith("http") ? "_blank" : undefined} rel={effectiveCtaHref.startsWith("http") ? "noopener noreferrer" : undefined} class="primary-cta apply-outline">{ctaText}</a>
+                    {showWhatsappCta && (
+                      <a href={whatsappHref} target="_blank" rel="noopener noreferrer" class="whatsapp-cta" aria-label="Contactar por WhatsApp">
+                        <img src="https://upload.wikimedia.org/wikipedia/commons/6/6b/WhatsApp.svg" alt="" width="48" height="48" loading="lazy" decoding="async" />
+                      </a>
+                    )}
+                  </div>
                 </article>
               ))}
             </div>
@@ -292,7 +302,9 @@ const effectiveCtaHref = showWhatsappCta ? whatsappHref : ctaHref;
   .product-card h2 { min-height: 3.5rem; display: flex; align-items: flex-end; justify-content: center; margin-bottom: 0.35rem; }
   .product-image { width: 100%; height: 280px; margin-bottom: 1.5rem; }
   .product-image img { width: 100%; height: 100%; object-fit: contain; }
-  .product-card .primary-cta { margin-top: auto; padding: 0.75rem 1.5rem; }
+  .cta-pair { display: flex; align-items: center; gap: 1rem; }
+  .product-cta-pair { margin-top: auto; }
+  .product-card .primary-cta { padding: 0.75rem 1.5rem; }
   .payment-info { width: 100%; margin: 1rem 0 1.5rem; text-align: left; }
   .payment-label { display: flex; justify-content: flex-start; align-items: center; gap: 0.35rem; color: #6b7280; font-size: 0.75rem; line-height: 1.3; }
   .payment-label svg { width: 16px; height: 16px; flex: 0 0 16px; }
@@ -318,6 +330,16 @@ const effectiveCtaHref = showWhatsappCta ? whatsappHref : ctaHref;
       rgba(0, 0, 0, 0.38) 44%,
       rgba(0, 0, 0, 0) 100%
     );
+  }
+
+  .compact-product-hero {
+    min-height: 0;
+    padding-top: 4rem;
+    padding-bottom: 4rem;
+  }
+
+  .compact-product-hero img {
+    max-height: 360px;
   }
 
   .primary-cta {

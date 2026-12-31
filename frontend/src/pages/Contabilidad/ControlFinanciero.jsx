@@ -141,22 +141,6 @@ const formatFechasCarga = (carga) => {
     : `${formatFechaCorta(fechas.desde)} al ${formatFechaCorta(fechas.hasta)}`;
 };
 
-const FechasTipoCarga = ({ fechas, tipo }) => {
-  if (!fechas) return null;
-  const dias = (fechas.dias || []).filter((dia) => Number(dia[tipo]) > 0);
-  const sinFecha = Number(fechas.sinFecha?.[tipo] || 0);
-  if (!dias.length && !sinFecha) return null;
-
-  return (
-    <p className="mt-1 break-words text-xs leading-relaxed text-slate-500">
-      {[
-        ...dias.map((dia) => `${formatFechaCorta(dia.fecha)} (${dia[tipo]})`),
-        ...(sinFecha ? [`${sinFecha} sin fecha válida`] : []),
-      ].join(" · ")}
-    </p>
-  );
-};
-
 const redondearMoneda = (value) =>
   Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100;
 
@@ -306,7 +290,7 @@ function VistaConciliacionEntradas({
         </h3>
         <p className="mx-auto mt-1 max-w-xl text-sm text-slate-500">
           {error ||
-            "Ejecuta la conciliación para comparar las entradas declaradas con los registros reales de esta carga."}
+            "Ejecuta la conciliación para comparar las entradas declaradas con los registros reales de este reporte."}
         </p>
         <button
           type="button"
@@ -1576,7 +1560,7 @@ function TablaCuotasCaja({ producto, registros }) {
           ))
         ) : (
           <p className="px-3 py-6 text-center text-sm text-slate-500">
-            No existen cuotas de {producto} para esta carga.
+            No existen cuotas de {producto} para este reporte.
           </p>
         )}
         <div className="flex items-center justify-end gap-3 border-t-2 border-slate-300 bg-slate-50 px-3 py-3 text-sm font-bold ">
@@ -1824,7 +1808,7 @@ function FilaRegistroVenta({
               }
               title={
                 !editable
-                  ? "La carga no esta activa"
+                  ? "El reporte no est? activo"
                   : !responsableId
                     ? "Selecciona un responsable"
                     : "Guardar gestion del pago"
@@ -1915,7 +1899,7 @@ export default function ControlFinanciero() {
   const [soloConEntrada, setSoloConEntrada] = useState(false);
   const [loadingCargas, setLoadingCargas] = useState(true);
   const [loadingDetalle, setLoadingDetalle] = useState(false);
-  const [anulandoCarga, setAnulandoCarga] = useState(false);
+  const [anulandoCarga, setAnulandoCarga] = useState(null);
   const [consolidadoVentas, setConsolidadoVentas] = useState(null);
   const [exportandoExcel, setExportandoExcel] = useState(false);
   const [usuariosResponsables, setUsuariosResponsables] = useState([]);
@@ -1939,7 +1923,7 @@ export default function ControlFinanciero() {
   const [deshaciendoConciliacionManualCajaId, setDeshaciendoConciliacionManualCajaId] =
     useState(null);
 
-  const cargarConciliacionEntradas = useCallback(async (cargaId) => {
+  const cargarConciliacionEntradas = useCallback(async (cargaId, signal) => {
     if (!cargaId) {
       setConciliacionEntradas(null);
       setErrorConciliacion("");
@@ -1949,10 +1933,13 @@ export default function ControlFinanciero() {
     try {
       const { data } = await api.get(
         `/api/contabilidad/control-financiero/cargas/${cargaId}/conciliacion-entradas`,
+        { signal },
       );
+      if (signal?.aborted) return;
       setConciliacionEntradas(data.conciliacion || null);
       setErrorConciliacion(data.conciliacion ? "" : data.message || "");
     } catch (error) {
+      if (signal?.aborted) return;
       setConciliacionEntradas(null);
       setErrorConciliacion(
         getErrorMessage(
@@ -1963,7 +1950,7 @@ export default function ControlFinanciero() {
     }
   }, []);
 
-  const cargarConciliacionCaja = useCallback(async (cargaId) => {
+  const cargarConciliacionCaja = useCallback(async (cargaId, signal) => {
     if (!cargaId) {
       setConciliacionCaja(null);
       setErrorConciliacionCaja("");
@@ -1973,10 +1960,13 @@ export default function ControlFinanciero() {
     try {
       const { data } = await api.get(
         `/api/contabilidad/control-financiero/cargas/${cargaId}/conciliacion-caja`,
+        { signal },
       );
+      if (signal?.aborted) return;
       setConciliacionCaja(data.conciliacion || null);
       setErrorConciliacionCaja(data.conciliacion ? "" : data.message || "");
     } catch (error) {
+      if (signal?.aborted) return;
       setConciliacionCaja(null);
       setErrorConciliacionCaja(
         getErrorMessage(error, "No se pudo consultar la conciliacion de caja."),
@@ -1984,8 +1974,9 @@ export default function ControlFinanciero() {
     }
   }, []);
 
-  const cargarDetalle = useCallback(async (id) => {
+  const cargarDetalle = useCallback(async (id, signal) => {
     if (!id) {
+      setLoadingDetalle(false);
       setConsolidadoVentas(null);
       setCargaSeleccionada(null);
       setRegistros(registrosIniciales);
@@ -2000,15 +1991,18 @@ export default function ControlFinanciero() {
       setLoadingDetalle(true);
       const { data } = await api.get(
         `/api/contabilidad/control-financiero/cargas/${id}`,
+        { signal },
       );
+      if (signal?.aborted) return;
       setConsolidadoVentas(null);
       setCargaSeleccionada(data.carga || null);
       setRegistros(data.registros || registrosIniciales);
       await Promise.all([
-        cargarConciliacionEntradas(id),
-        cargarConciliacionCaja(id),
+        cargarConciliacionEntradas(id, signal),
+        cargarConciliacionCaja(id, signal),
       ]);
     } catch (error) {
+      if (signal?.aborted) return;
       setCargaSeleccionada(null);
       setRegistros(registrosIniciales);
       setConciliacionEntradas(null);
@@ -2019,25 +2013,26 @@ export default function ControlFinanciero() {
         "error",
       );
     } finally {
-      setLoadingDetalle(false);
+      if (!signal?.aborted) setLoadingDetalle(false);
     }
   }, [cargarConciliacionCaja, cargarConciliacionEntradas]);
 
-  const cargarConsolidadoVentas = async () => {
-    if (filtrosAplicados.estado !== "ACTIVA" || loadingDetalle) return;
+  const cargarConsolidadoVentas = useCallback(async (filtrosConsulta, signal) => {
+    if (filtrosConsulta.estado !== "ACTIVA") return;
 
     try {
       setLoadingDetalle(true);
       const params = Object.fromEntries(
         Object.entries({
-          fechaInicio: filtrosAplicados.fechaInicio,
-          fechaFin: filtrosAplicados.fechaFin,
+          fechaInicio: filtrosConsulta.fechaInicio,
+          fechaFin: filtrosConsulta.fechaFin,
         }).filter(([, value]) => value),
       );
       const { data } = await api.get(
         "/api/contabilidad/control-financiero/cargas/consolidado-ventas",
-        { params },
+        { params, signal },
       );
+      if (signal?.aborted) return;
 
       setConsolidadoVentas(data.resumen || null);
       setCargaSeleccionada(null);
@@ -2053,17 +2048,18 @@ export default function ControlFinanciero() {
       setTabActivo("ventasTv");
       setBusqueda("");
     } catch (error) {
+      if (signal?.aborted) return;
       Swal.fire(
         "Error",
         getErrorMessage(error, "No se pudo consolidar las cargas activas."),
         "error",
       );
     } finally {
-      setLoadingDetalle(false);
+      if (!signal?.aborted) setLoadingDetalle(false);
     }
-  };
+  }, []);
 
-  const cargarCargas = useCallback(async () => {
+  const cargarCargas = useCallback(async (signal) => {
     try {
       setLoadingCargas(true);
       const params = {
@@ -2075,16 +2071,22 @@ export default function ControlFinanciero() {
       };
       const { data } = await api.get(
         "/api/contabilidad/control-financiero/cargas",
-        { params },
+        { params, signal },
       );
+      if (signal?.aborted) return;
       const nuevasCargas = data.cargas || [];
       setCargas(nuevasCargas);
       setPaginacion(
         data.paginacion || { pagina, total: 0, totalPaginas: 1 },
       );
 
-      await cargarDetalle(nuevasCargas[0]?.id || null);
+      if (nuevasCargas.length && filtrosAplicados.estado === "ACTIVA" && (filtrosAplicados.fechaInicio || filtrosAplicados.fechaFin)) {
+        await cargarConsolidadoVentas(filtrosAplicados, signal);
+      } else {
+        await cargarDetalle(nuevasCargas[0]?.id || null, signal);
+      }
     } catch (error) {
+      if (signal?.aborted) return;
       setCargas([]);
       setConsolidadoVentas(null);
       setCargaSeleccionada(null);
@@ -2099,13 +2101,24 @@ export default function ControlFinanciero() {
         "error",
       );
     } finally {
-      setLoadingCargas(false);
+      if (!signal?.aborted) setLoadingCargas(false);
     }
-  }, [cargarDetalle, filtrosAplicados, pagina]);
+  }, [cargarConsolidadoVentas, cargarDetalle, filtrosAplicados, pagina]);
 
   useEffect(() => {
-    cargarCargas();
+    const controller = new AbortController();
+    cargarCargas(controller.signal);
+    return () => controller.abort();
   }, [cargarCargas]);
+
+  useEffect(() => {
+    if (filtros.fechaInicio && filtros.fechaFin && filtros.fechaInicio > filtros.fechaFin) return;
+    const timeout = window.setTimeout(() => {
+      setPagina(1);
+      setFiltrosAplicados(filtros);
+    }, 400);
+    return () => window.clearTimeout(timeout);
+  }, [filtros]);
 
   useEffect(() => {
     const cargarResponsables = async () => {
@@ -2180,10 +2193,10 @@ export default function ControlFinanciero() {
     }
   };
 
-  const anularCarga = async () => {
+  const anularCarga = async (carga) => {
     if (
-      !cargaSeleccionada ||
-      cargaSeleccionada.estado !== "ACTIVA" ||
+      !carga ||
+      carga.estado !== "ACTIVA" ||
       anulandoCarga
     ) {
       return;
@@ -2215,15 +2228,15 @@ export default function ControlFinanciero() {
     if (!confirmacion.isConfirmed) return;
 
     try {
-      setAnulandoCarga(true);
+      setAnulandoCarga(carga.id);
       await api.patch(
-        `/api/contabilidad/control-financiero/cargas/${cargaSeleccionada.id}/anular`,
+        `/api/contabilidad/control-financiero/cargas/${carga.id}/anular`,
         { motivo: String(confirmacion.value || "").trim() },
       );
 
       await Swal.fire(
-        "Carga anulada",
-        "La carga fue anulada y todos sus registros se conservaron como historial.",
+        "Reporte anulado",
+        "El reporte fue anulado y todos sus registros se conservaron como historial.",
         "success",
       );
 
@@ -2239,11 +2252,11 @@ export default function ControlFinanciero() {
     } catch (error) {
       Swal.fire(
         "Error",
-        getErrorMessage(error, "No se pudo anular la carga."),
+        getErrorMessage(error, "No se pudo anular el reporte."),
         "error",
       );
     } finally {
-      setAnulandoCarga(false);
+      setAnulandoCarga(null);
     }
   };
 
@@ -2558,25 +2571,8 @@ export default function ControlFinanciero() {
     }
   };
 
-  const aplicarFiltros = (event) => {
-    event.preventDefault();
-    if (
-      filtros.fechaInicio &&
-      filtros.fechaFin &&
-      filtros.fechaInicio > filtros.fechaFin
-    ) {
-      Swal.fire("Fechas no válidas", "La fecha inicial no puede ser mayor.", "warning");
-      return;
-    }
-    setPagina(1);
-    setFiltrosAplicados(filtros);
-  };
-
   const aplicarPeriodoRapido = (rango) => {
-    const nuevosFiltros = { ...filtros, ...rango };
-    setFiltros(nuevosFiltros);
-    setPagina(1);
-    setFiltrosAplicados(nuevosFiltros);
+    setFiltros((actual) => ({ ...actual, ...rango }));
   };
 
   const resumenCaja = useMemo(
@@ -2584,11 +2580,7 @@ export default function ControlFinanciero() {
     [registros.caja],
   );
   const modoConsolidado = Boolean(consolidadoVentas);
-  const tabsVisibles = modoConsolidado
-    ? tabs.filter(({ id }) =>
-        ["ventasTv", "ventasCelular"].includes(id),
-      )
-    : tabs;
+  const requiereReporteIndividual = modoConsolidado && !esTabVentas(tabActivo);
   const tabVentasActivo = esTabVentas(tabActivo);
   const totalRegistrosConEntrada = tabVentasActivo
     ? filtrarRegistrosConEntrada(registros[tabActivo] || []).length
@@ -2614,8 +2606,8 @@ export default function ControlFinanciero() {
     try {
       setExportandoExcel(true);
       const contexto = modoConsolidado
-        ? `Consolidado de ${consolidadoVentas.cargas} cargas activas`
-        : `Carga #${cargaSeleccionada.id} - ${formatFechaReporte(
+        ? `Consolidado de ${consolidadoVentas.cargas} reportes activos`
+        : `Reporte financiero - ${formatFechaReporte(
             cargaSeleccionada.fechaReporte,
           )}`;
       const workbook = crearLibroControlFinanciero({
@@ -2738,10 +2730,27 @@ export default function ControlFinanciero() {
               </p>
             </div>
 
-            <form
-              onSubmit={aplicarFiltros}
-              className="grid w-full gap-2 lg:w-auto"
-            >
+            <div className="grid w-full gap-2 lg:w-auto">
+              <label className="grid gap-1 text-xs font-semibold text-slate-700 sm:justify-self-end">
+                Mes del reporte
+                <input
+                  type="month"
+                  max={getHoyLocal().slice(0, 7)}
+                  value={filtros.fechaInicio.endsWith("-01") && filtros.fechaInicio.slice(0, 7) === filtros.fechaFin.slice(0, 7) && (filtros.fechaFin === getHoyLocal() || new Date(Number(filtros.fechaFin.slice(0, 4)), Number(filtros.fechaFin.slice(5, 7)), 0).getDate() === Number(filtros.fechaFin.slice(8, 10))) ? filtros.fechaInicio.slice(0, 7) : ""}
+                  onChange={(event) => {
+                    const mes = event.target.value;
+                    if (!mes) {
+                      setFiltros((actual) => ({ ...actual, fechaInicio: "", fechaFin: "" }));
+                      return;
+                    }
+                    const [anio, numeroMes] = mes.split("-").map(Number);
+                    const ultimoDia = new Date(anio, numeroMes, 0).getDate();
+                    const fin = `${mes}-${String(ultimoDia).padStart(2, "0")}`;
+                    setFiltros((actual) => ({ ...actual, fechaInicio: `${mes}-01`, fechaFin: fin > getHoyLocal() ? getHoyLocal() : fin }));
+                  }}
+                  className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800"
+                />
+              </label>
               <FiltroPeriodoRapido
                 fechaInicio={filtros.fechaInicio}
                 fechaFin={filtros.fechaFin}
@@ -2749,7 +2758,7 @@ export default function ControlFinanciero() {
                 periodos={PERIODOS_CONTROL_FINANCIERO}
                 activeClassName="bg-green-600 text-white shadow-sm"
               />
-              <div className="grid gap-3 sm:grid-cols-[150px_150px_160px_auto] sm:items-end">
+              <div className="grid gap-3 sm:grid-cols-[150px_150px_160px] sm:items-end">
                 <label className="grid gap-1 text-xs font-semibold ">
                   Reporte desde
                   <input
@@ -2797,28 +2806,25 @@ export default function ControlFinanciero() {
                     <option value="TODAS">Todas</option>
                   </select>
                 </label>
-                <button
-                  type="submit"
-                  className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-slate-800 px-4 text-sm font-semibold text-white hover:bg-slate-700"
-                >
-                  <RefreshCw size={16} /> Consultar
-                </button>
               </div>
-            </form>
+              {filtros.fechaInicio && filtros.fechaFin && filtros.fechaInicio > filtros.fechaFin && (
+                <p className="text-xs text-red-600" role="alert">La fecha inicial no puede ser mayor que la fecha final.</p>
+              )}
+            </div>
           </div>
         </section>
 
         <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
           <div className="flex items-center justify-between border-b border-slate-200 p-4">
             <div>
-              <h2 className="font-semibold ">Cargas generadas</h2>
-              <p className="text-sm text-slate-500">{paginacion.total} cargas guardadas</p>
+              <h2 className="font-semibold text-slate-900">Reportes financieros</h2>
+              <p className="text-sm text-slate-500">{paginacion.total} reportes disponibles</p>
             </div>
             <div className="flex flex-wrap items-center justify-end gap-2">
               {filtrosAplicados.estado === "ACTIVA" && paginacion.total > 0 && (
                 <button
                   type="button"
-                  onClick={cargarConsolidadoVentas}
+                  onClick={() => cargarConsolidadoVentas(filtrosAplicados)}
                   disabled={loadingCargas || loadingDetalle}
                   className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold transition disabled:opacity-50 ${
                     modoConsolidado
@@ -2861,81 +2867,57 @@ export default function ControlFinanciero() {
               Aún no existen cargas de control financiero para estos filtros.
             </p>
           ) : (
-            <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {cargas.map((carga) => {
-                const activa = carga.id === cargaSeleccionada?.id;
-                return (
-                  <button
-                    key={carga.id}
-                    type="button"
-                    onClick={() => cargarDetalle(carga.id)}
-                    className={`min-w-0 rounded-lg border p-4 text-left transition ${
-                      activa
-                        ? "border-green-400 bg-green-50 ring-2 ring-green-100"
-                        : "border-slate-200 hover:border-green-200 hover:bg-slate-50"
-                    }`}
-                  >
-                    <p className="truncate font-semibold ">
-                      Carga #{carga.id}
-                    </p>
-                    <div className="mt-2">
-                      <EstadoBadge estado={carga.estado} />
-                    </div>
-                    <p className="mt-1 text-sm font-medium text-green-700">
-                      {formatFechasCarga(carga)}
-                    </p>
-                    <p className="mt-1 text-xs text-slate-500">
-                      Cargado: {formatFechaHora(carga.createdAt)}
-                    </p>
-                    <p className="mt-2 text-sm ">
-                      {carga.usuario?.nombre || "Usuario no disponible"}
-                    </p>
-                    <p className="mt-1 text-xs text-slate-500">
-                      {carga.registrosCaja +
-                        carga.registrosVentasTv +
-                        carga.registrosVentasCelular}{" "}
-                      registros
-                    </p>
-                    <div className="mt-3 space-y-2 border-t border-slate-100 pt-3">
-                      {(carga.fechasRegistros?.dias?.some((dia) => dia.caja > 0)
-                        || carga.fechasRegistros?.sinFecha?.caja > 0) && (
-                        <div>
-                          <span className="text-xs font-semibold text-slate-600">Caja</span>
-                          <FechasTipoCarga fechas={carga.fechasRegistros} tipo="caja" />
-                        </div>
-                      )}
-                      <div>
-                        <span
-                          className={`rounded-full px-2 py-1 text-xs font-semibold ${
-                            Number(carga.registrosVentasTv || 0) > 0
-                              ? "bg-green-100 text-green-700"
-                              : "bg-red-100 text-red-700"
-                          }`}
-                        >
-                          TV: {Number(carga.registrosVentasTv || 0) > 0
-                            ? `cargado (${carga.registrosVentasTv})`
-                            : "faltante"}
-                        </span>
-                        <FechasTipoCarga fechas={carga.fechasRegistros} tipo="tv" />
-                      </div>
-                      <div>
-                        <span
-                          className={`rounded-full px-2 py-1 text-xs font-semibold ${
-                            Number(carga.registrosVentasCelular || 0) > 0
-                              ? "bg-green-100 text-green-700"
-                              : "bg-red-100 text-red-700"
-                          }`}
-                        >
-                          Celular: {Number(carga.registrosVentasCelular || 0) > 0
-                            ? `cargado (${carga.registrosVentasCelular})`
-                            : "faltante"}
-                        </span>
-                        <FechasTipoCarga fechas={carga.fechasRegistros} tipo="celular" />
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[720px] border-collapse text-sm">
+                <thead className="bg-green-50 text-left text-green-950">
+                  <tr>
+                    <th scope="col" className="px-5 py-3 font-semibold">Fecha ? <span className="font-normal text-green-800">(seleccionar reporte)</span></th>
+                    <th scope="col" className="px-5 py-3 text-center font-semibold">Caja</th>
+                    <th scope="col" className="px-5 py-3 text-center font-semibold">TV</th>
+                    <th scope="col" className="px-5 py-3 text-center font-semibold">Celular</th>
+                    <th scope="col" className="px-5 py-3 font-semibold">Estado</th>
+                    <th scope="col" className="px-5 py-3 font-semibold">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {cargas.map((carga) => {
+                    const activa = carga.id === cargaSeleccionada?.id;
+                    const caja = Number(carga.registrosCaja || 0);
+                    const tv = Number(carga.registrosVentasTv || 0);
+                    const celular = Number(carga.registrosVentasCelular || 0);
+                    return (
+                      <tr key={carga.id} className={activa ? "bg-green-50/70" : "bg-white hover:bg-slate-50"}>
+                        <td className="px-5 py-3">
+                          <button type="button" onClick={() => cargarDetalle(carga.id)} aria-pressed={activa} className="text-left font-semibold text-slate-900 underline-offset-4 hover:text-green-700 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-green-600">
+                            {formatFechasCarga(carga)}
+                          </button>
+                        </td>
+                        <td className="px-5 py-3 text-center text-slate-700">{caja || "Sin datos"}</td>
+                        {[tv, celular].map((total, index) => (
+                          <td key={index} className="px-5 py-3 text-center">
+                            {total > 0 ? total : <span className="inline-flex items-center gap-1 font-semibold text-red-700"><AlertTriangle size={16} /> Faltante</span>}
+                          </td>
+                        ))}
+                        <td className="px-5 py-3">
+                          <span className={`inline-flex items-center gap-2 font-semibold ${carga.estado === "ACTIVA" ? "text-green-800" : "text-slate-600"}`}>
+                            <span aria-hidden="true" className={`size-2.5 rounded-full ${carga.estado === "ACTIVA" ? "bg-green-600" : "bg-slate-400"}`} />
+                            {carga.estado === "ACTIVA" ? "Activa" : "Anulada"}
+                          </span>
+                        </td>
+                        <td className="px-5 py-3">
+                          {carga.estado === "ACTIVA" && (
+                            <button type="button" onClick={() => anularCarga(carga)} disabled={Boolean(anulandoCarga) || loadingCargas} className="inline-flex items-center gap-2 whitespace-nowrap text-slate-600 hover:text-amber-700 disabled:cursor-not-allowed disabled:opacity-50">
+                              <Ban size={17} />
+                              {anulandoCarga === carga.id ? "Anulando..." : "Anular reporte"}
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              <p className="border-t border-slate-200 px-5 py-3 text-sm font-medium text-slate-500">{paginacion.total} reportes</p>
             </div>
           )}
         </section>
@@ -2945,7 +2927,7 @@ export default function ControlFinanciero() {
             <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
               {modoConsolidado ? (
                 <StatCard
-                  label="Cargas activas"
+                  label="Reportes activos"
                   value={consolidadoVentas.cargas}
                   icon={<FileSpreadsheet size={20} />}
                 />
@@ -3007,7 +2989,7 @@ export default function ControlFinanciero() {
                       <h2 className="font-bold">Carga anulada</h2>
                     </div>
                     <p className="mt-2 text-sm">
-                      Esta carga se conserva como historial y no forma parte de
+                      Este reporte se conserva como historial y no forma parte de
                       los totales activos.
                     </p>
                     <p className="mt-2 text-sm">
@@ -3033,7 +3015,7 @@ export default function ControlFinanciero() {
                     <FileSpreadsheet size={19} className="text-green-600" />
                     <h2 className="truncate font-semibold ">
                       {modoConsolidado
-                        ? "Consolidado de todas las cargas activas"
+                        ? "Consolidado de todos los reportes activos"
                         : cargaSeleccionada.archivoGenerado}
                     </h2>
                     {!modoConsolidado && (
@@ -3042,7 +3024,7 @@ export default function ControlFinanciero() {
                   </div>
                   <p className="mt-1 text-xs text-slate-500">
                     {modoConsolidado
-                      ? `${consolidadoVentas.cargas} cargas incluidas. Las cuotas no forman parte de este consolidado.`
+                      ? `${consolidadoVentas.cargas} reportes incluidos. Las cuotas no forman parte de este consolidado.`
                       : `Generado por ${
                           cargaSeleccionada.usuario?.nombre ||
                           "usuario no disponible"
@@ -3091,33 +3073,23 @@ export default function ControlFinanciero() {
                       <button
                         type="button"
                         onClick={exportarSeccionExcel}
+                        aria-label={exportandoExcel ? "Generando Excel" : "Exportar a Excel"}
+                        title={exportandoExcel ? "Generando Excel" : "Exportar a Excel"}
                         disabled={
                           exportandoExcel ||
                           !(registrosExportablesActuales.length > 0)
                         }
                         className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-green-200 bg-green-50 px-4 py-2 text-sm font-semibold text-green-700 transition hover:bg-green-100 disabled:cursor-not-allowed disabled:opacity-50"
                       >
-                        <FaFileExcel size={17} />
-                        {exportandoExcel ? "Generando..." : "Exportar"}
+                        <FaFileExcel size={18} />
                       </button>
                     </>
-                  )}
-                  {cargaSeleccionada?.estado === "ACTIVA" && (
-                    <button
-                      type="button"
-                      onClick={anularCarga}
-                      disabled={anulandoCarga}
-                      className="inline-flex items-center justify-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-700 transition hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-60"
-                    >
-                      <Ban size={17} />
-                      {anulandoCarga ? "Anulando..." : "Anular carga"}
-                    </button>
                   )}
                 </div>
               </div>
 
               <div className="flex flex-wrap border-b border-slate-200 px-2 sm:px-4">
-                {tabsVisibles.map(({ id, label, icon: Icon }) => (
+                {tabs.map(({ id, label, icon: Icon }) => (
                   <button
                     key={id}
                     type="button"
@@ -3132,13 +3104,14 @@ export default function ControlFinanciero() {
                     }`}
                   >
                     <Icon size={17} />
-                    {label} (
-                    {id === "conciliacionEntradas"
-                      ? conciliacionEntradas?.resultados?.length || 0
-                      : id === "conciliacionCaja"
-                        ? conciliacionCaja?.resultados?.length || 0
-                        : registros[id]?.length || 0}
-                    )
+                    {label}
+                    {modoConsolidado && !esTabVentas(id) ? null : (
+                      <span>({id === "conciliacionEntradas"
+                        ? conciliacionEntradas?.resultados?.length || 0
+                        : id === "conciliacionCaja"
+                          ? conciliacionCaja?.resultados?.length || 0
+                          : registros[id]?.length || 0})</span>
+                    )}
                   </button>
                 ))}
               </div>
@@ -3147,6 +3120,11 @@ export default function ControlFinanciero() {
                 <p className="p-10 text-center text-sm text-slate-500">
                   Cargando detalle...
                 </p>
+              ) : requiereReporteIndividual ? (
+                <div className="p-10 text-center text-sm text-slate-600" role="status">
+                  <p className="font-semibold text-slate-800">Selecciona un reporte para ver esta secci?n.</p>
+                  <p className="mt-1">Haz clic en la fecha de un reporte en la tabla superior para consultar su caja y conciliaciones.</p>
+                </div>
               ) : (
                 tabActivo === "conciliacionEntradas" ? (
                   <VistaConciliacionEntradas

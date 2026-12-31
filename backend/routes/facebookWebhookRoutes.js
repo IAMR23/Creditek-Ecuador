@@ -21,6 +21,7 @@ router.get("/webhook", (req, res) => {
     return res.status(200).send(challenge);
   }
 
+  console.log(`${WEBHOOK_LOG_PREFIX} verificacion rechazada`);
   return res.sendStatus(403);
 });
 
@@ -36,7 +37,10 @@ router.post("/webhook", (req, res) => {
 
   setImmediate(() => {
     procesarPayload(req.body).catch((error) => {
-      console.error(`${WEBHOOK_LOG_PREFIX} error procesando webhook`, error);
+      console.error(`${WEBHOOK_LOG_PREFIX} error procesando webhook`, {
+        code: error.code || error.name || "ERROR",
+        status: error.statusCode || error.response?.status || null,
+      });
     });
   });
 });

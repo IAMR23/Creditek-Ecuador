@@ -17,6 +17,7 @@ const {
 async function recibirWebhookStevo(req, res) {
   try {
     const payload = req.body;
+    console.log("[Webhook Stevo] evento recibido");
 
     const info = payload?.data?.Info || findValueDeep(payload, ["Info"]);
     const sourceWebMsg = payload?.data?.SourceWebMsg;
@@ -165,6 +166,12 @@ async function recibirWebhookStevo(req, res) {
       });
     }
 
+    console.log("[Webhook Stevo] procesamiento finalizado", {
+      telefonoValido: Boolean(phone),
+      enviadoAGhl: Boolean(phone && ghlResponse && !ghlResponse.skipped),
+      enviadoPorMi: isFromMe,
+      vieneDeAnuncio,
+    });
     return res.json({
       ok: true,
       phone,
@@ -208,6 +215,10 @@ async function recibirWebhookReparto(req, res) {
   }
   try {
     const result = await opportunityWebhookService.enqueueWebhookEvent(req.body, req.headers);
+    console.log("[Webhook GHL reparto] evento aceptado", {
+      eventId: result.eventId,
+      duplicado: result.duplicate,
+    });
     return res.status(result.duplicate ? 200 : 202).json({
       ok: true,
       accepted: true,
